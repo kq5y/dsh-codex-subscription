@@ -1,4 +1,10 @@
 export const zh = {
+  "daybreakTitle": "Daybreak",
+  "daybreakDefault": "默认（不指定）",
+  "daybreakOff": "关闭（标准）",
+  "daybreakBlue": "开启（Blue）",
+  "daybreakRed": "开启（Red）",
+  "daybreakUnavailable": "不可用 — 请选择支持的设置",
   speedFollowDefault: '跟随默认',
   fetchOrderReloadRequired: '保存时发生冲突或未能完整恢复，当前显示可能不是实际配置。请刷新并核对后再编辑。',
   fetchOrderHint: '按顺序尝试，成功即停止；未列入的来源不会使用。部分来源可能计费。取消或权限拒绝会终止整条链。',

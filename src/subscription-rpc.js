@@ -1,3 +1,4 @@
+import { CYBER_ACCESS_PROGRAM_FIELD, normalizeCyberAccessPreference } from './cyber-access-program.js'
 import { REQUEST_BLOCKED, isAccessFailureMessage } from './http-failure.js'
 import { PREFERENCE_FIELDS } from './preference-fields.js'
 import {
@@ -302,9 +303,10 @@ export function createSubscriptionRpcHandler({
       const updating = endpoint === 'preferences/update'
       const entries = Object.entries(changes)
       if (typeof sessionId !== 'string' || !sessionId || sessionId.length > 512 || (updating
-        ? entries.length === 0 || entries.some(([field, value]) =>
-          ![SPEED_MODE_FIELD, OUTPUT_VERBOSITY_FIELD].includes(field)
-          || !(field === SPEED_MODE_FIELD && value === 'default') && !PREFERENCE_FIELDS[field].choices.includes(value))
+        ? entries.length === 0 || entries.some(([field, value]) => field === CYBER_ACCESS_PROGRAM_FIELD
+          ? typeof value !== 'string' || normalizeCyberAccessPreference(value) !== value
+          : ![SPEED_MODE_FIELD, OUTPUT_VERBOSITY_FIELD].includes(field)
+            || !(field === SPEED_MODE_FIELD && value === 'default') && !PREFERENCE_FIELDS[field].choices.includes(value))
         : entries.length !== 0)) {
         return publicError('invalid-input', 'Invalid Codex session preference request')
       }
@@ -444,6 +446,7 @@ export function createSubscriptionRpcHandler({
         verbosityModels: Array.isArray(value?.verbosityModels) ? value.verbosityModels : [],
         fastModels: Array.isArray(value?.fastModels) ? value.fastModels : [],
         ultrafastModels: Array.isArray(value?.ultrafastModels) ? value.ultrafastModels : [],
+        cyberAccessModels: Array.isArray(value?.cyberAccessModels) ? value.cyberAccessModels : [],
         ultraModels: Array.isArray(value?.ultraModels) ? value.ultraModels : [],
         catalogStatus: value?.catalogStatus,
       })

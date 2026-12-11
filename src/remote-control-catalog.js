@@ -1,3 +1,4 @@
+import { toAppServerCyberProgram } from './cyber-access-program.js'
 // Model catalog loading, reasoning-effort capability alignment, speed tiers, and model/list projection.
 import { phoneModelUpgrade } from './remote-control-capabilities.js'
 import { modelKey, parseModelKey } from './remote-control-paths.js'
@@ -149,7 +150,9 @@ export function createCatalogManager({ service, llm, modelMetadata, speed, recor
         const key = modelKey({ provider: group.id, model: model.id })
         const efforts = (model.reasoning?.efforts ?? []).map(effort => ({ reasoningEffort: effort.id, description: effort.name ?? effort.id }))
         const supported = efforts.length > 0 ? efforts : [{ reasoningEffort: 'medium', description: 'Default' }]
+        const programs = modelMetadata(group.id, model.id)?.cyberAccessPrograms
         data.push({
+          ...(Array.isArray(programs) ? { availableAccessPrograms: { cyber: programs.map(toAppServerCyberProgram).filter(Boolean) } } : {}),
           id: key, model: key, displayName: model.name ?? model.id, description: group.name ?? '', hidden: false, isDefault: key === defaultKey,
           supportedReasoningEfforts: supported, defaultReasoningEffort: model.reasoning?.defaultEffort ?? supported[0].reasoningEffort,
           inputModalities: modalities.get(model.id)?.length ? modalities.get(model.id) : ['text'], supportsPersonality: false, additionalSpeedTiers: tiersOf(group.id, model.id).map(tier => tier.id), ...phoneModelUpgrade(modelMetadata(group.id, model.id), target => modelKey({ provider: group.id, model: target })), availabilityNux: null, serviceTiers: tiersOf(group.id, model.id), defaultServiceTier: null,

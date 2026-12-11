@@ -1,3 +1,4 @@
+import { CYBER_ACCESS_PROGRAM_FIELD, isExplicitCyberAccessProgram } from './cyber-access-program.js'
 import { createRequire } from 'node:module'
 import { hostname } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
@@ -38,7 +39,7 @@ import { watchImageTool } from './image-tool-registration.js'
 import { CodexLoginCoordinator, createCodexRpcHandler } from './login-coordinator.js'
 import { createOfficialModelCatalog, latestCodexLuna, withModelCatalogReady } from './model-catalog.js'
 import { createCodexNetworkTransport, resolveCodexOAuthProxy } from './oauth-network.js'
-import { createModels, openaiCodexProvider, openaiCodexSubscriptionProvider } from './pi-ai-runtime.js'
+import { createModels, isDshAutoReview, openaiCodexProvider, openaiCodexSubscriptionProvider } from './pi-ai-runtime.js'
 import { createPlanHistoryReader } from './plan-history.js'
 import { registerPluginFailoverWiring } from './plugin-failover-wiring.js'
 import { createPluginPreferencesService } from './plugin-preferences-service.js'
@@ -212,7 +213,13 @@ export function apply(ctx, config = {}) {
     const credential = await store.read(PROVIDER)
     return credential?.type === 'oauth' ? credential.accountId : undefined
   }
-  const compaction = createCompactionBridge({ enabled: () => settings.get().compactionMode === 'cloud', accountScope })
+  const compaction = createCompactionBridge({ enabled: () => settings.get().compactionMode === 'cloud', accountScope,
+    requestScope: options => {
+      if (options.purpose !== undefined || isDshAutoReview(options)) return undefined
+      const selected = resolveRequestPreferences(options)?.[CYBER_ACCESS_PROGRAM_FIELD]
+      return isExplicitCyberAccessProgram(selected) ? selected : undefined
+    },
+  })
   const reasoning = createReasoningBridge({
     enabled: () => normalizeReasoningCache(settings.get().reasoningCache) === 'on',
     supportsModel: id => modelCatalog.metadata(id)?.supportsReasoningEffortUpdates === true,
@@ -582,6 +589,7 @@ export function apply(ctx, config = {}) {
       set: (mode, session) => sessionPrefs.update(session, { [SPEED_MODE_FIELD]: mode }),
       temporary: sessionPrefs.temporary,
     },
+    cyberAccess: { temporary: sessionPrefs.temporaryCyber },
     trace: entry => { try { remoteControl.host.note(entry) } catch { /* diagnostics only */ } },
     userAgent: USER_AGENT,
     configFile: dshHomePath('state', 'codex-subscription', 'remote-config.json'),

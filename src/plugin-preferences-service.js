@@ -133,6 +133,10 @@ export function createPluginPreferencesService({
         catalogStatus: modelCatalog.status(),
         verbosityModels: provider.getModels().filter(model => modelCatalog.metadata(model.id)?.supportVerbosity ?? model.id !== 'gpt-5.3-codex-spark').map(model => model.id),
         ultrafastModels: provider.getModels().filter(model => modelCatalog.metadata(model.id)?.supportsUltrafast === true).map(model => model.id),
+        cyberAccessModels: models.flatMap(({ id }) => {
+          const programs = modelCatalog.metadata(id)?.cyberAccessPrograms
+          return Array.isArray(programs) && programs.length ? [{ id, programs }] : []
+        }),
         ultraModels: provider.getModels().filter(model => ultra.supported(model.id)).map(model => model.id),
         fastModels: provider.getModels().filter(model => modelCatalog.metadata(model.id)?.supportsFast ?? supportsCodexFastMode(model.id)).map(model => model.id),
         writable: ctx.settings.writable,

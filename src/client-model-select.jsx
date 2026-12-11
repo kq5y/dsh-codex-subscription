@@ -1,9 +1,20 @@
+import { CYBER_ACCESS_PROGRAM_FIELD, CYBER_ACCESS_PROGRAMS, DEFAULT_CYBER_ACCESS_PROGRAM, normalizeCyberAccessPreference } from './cyber-access-program.js'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BoltIcon } from '@heroicons/react/16/solid'
 import { IconCheckOutline16, IconChevronDownOutline14, IconChevronRightOutline14, Input, useAnchoredPosition, useDismissOnOutsidePointer, usePopover } from './client-primitives.jsx'
 import { effectiveCodexSpeedMode, OUTPUT_VERBOSITY_DEFAULT, OUTPUT_VERBOSITY_FIELD, OUTPUT_VERBOSITY_HIGH, OUTPUT_VERBOSITY_LOW, OUTPUT_VERBOSITY_MEDIUM, SPEED_MODE_FAST, SPEED_MODE_FIELD, SPEED_MODE_STANDARD, SPEED_MODE_ULTRAFAST, supportsCodexFastMode } from './settings-contract.js'
 import { fill, usePreferenceSnapshot, useSessionPreferenceSnapshot } from './client-shared.js'
 import { resolveSessionSpeedMode } from './settings-contract.js'
+const cyberLabels = { default: 'daybreakDefault', standard: 'daybreakOff', daybreak_blue: 'daybreakBlue', daybreak_red: 'daybreakRed' }
+function cyberChoices(profile, model, session, t) {
+  const programs = profile.cyberAccessModels?.find(entry => entry.id === model)?.programs ?? []
+  const value = normalizeCyberAccessPreference(session[CYBER_ACCESS_PROGRAM_FIELD])
+  const items = [DEFAULT_CYBER_ACCESS_PROGRAM, ...CYBER_ACCESS_PROGRAMS.filter(program => programs.includes(program))]
+    .map(id => ({ id, label: t(cyberLabels[id]) }))
+  return { items, value, label: items.find(item => item.id === value)?.label ?? t('daybreakUnavailable'),
+    visible: programs.some(program => program === 'daybreak_blue' || program === 'daybreak_red') || value !== DEFAULT_CYBER_ACCESS_PROGRAM }
+}
+
 export function createModelOptionsMenu() {
   const changes = new EventTarget()
   let request
@@ -52,6 +63,7 @@ export function CodexNativeModelOptions({ available, sessionId, sessionPreferenc
   const fast = profile.fastModels?.includes(current.model) ?? supportsCodexFastMode(current.model)
   const ultrafast = profile.ultrafastModels?.includes(current.model) ?? false
   const verbosity = profile.verbosityModels.includes(current.model)
+  const cyber = cyberChoices(profile, current.model, snapshot, t)
   const speed = snapshot.status === 'ready' ? effectiveCodexSpeedMode(resolveSessionSpeedMode(snapshot.speedMode, profile.speedMode), current.model, { supportsFast: fast, supportsUltrafast: ultrafast }) : undefined
   const disabled = locked || snapshot.status !== 'ready' || !snapshot.writable || snapshot.saving
   const matchesModel = () => {
@@ -68,7 +80,7 @@ export function CodexNativeModelOptions({ available, sessionId, sessionPreferenc
     option(OUTPUT_VERBOSITY_MEDIUM, 'verbosityMedium'),
     option(OUTPUT_VERBOSITY_HIGH, 'verbosityHigh'),
   ]
-  const row = (field, label, items, value) => {
+  const row = (field, label, items, value, fallbackLabel) => {
     const open = event => {
       const menu = event.currentTarget.closest('[role="menu"]')
       if (!menu?.id) return
@@ -94,13 +106,14 @@ export function CodexNativeModelOptions({ available, sessionId, sessionPreferenc
         open(event)
       }}>
       <span className="codexModelSelectCellLabel">{label}</span>
-      <span className="codexModelSelectCellValue">{items.find(item => item.id === value)?.label}</span>
+      <span className="codexModelSelectCellValue">{items.find(item => item.id === value)?.label ?? fallbackLabel}</span>
       <IconChevronRightOutline14 className="codexModelSelectCellChevron" />
     </button>
   }
   return <>
     {(fast || ultrafast) && row(SPEED_MODE_FIELD, t('speedTitle'), speedItems, snapshot.speedMode === 'default' ? 'default' : speed)}
     {verbosity && row(OUTPUT_VERBOSITY_FIELD, t('verbosityTitle'), verbosityItems, snapshot.outputVerbosity)}
+    {cyber.visible && row(CYBER_ACCESS_PROGRAM_FIELD, t('daybreakTitle'), cyber.items, cyber.value, cyber.label)}
   </>
 }
 
@@ -239,6 +252,8 @@ export function CodexModelSelect({ locked, available, sessionId, sessionPreferen
     { id: OUTPUT_VERBOSITY_HIGH, label: t('verbosityHigh'), description: t('verbosityHighHint') },
   ]
   const verbosityLabel = verbosityItems.find(item => item.id === local.outputVerbosity)?.label
+  const cyber = cyberChoices(preferenceSnapshot, state.current?.model, local, t)
+  const cyberVisible = state.current?.provider === 'openai-codex' && cyber.visible
   const busy = state.status === 'selecting'
 
   useLayoutEffect(() => {
@@ -259,7 +274,8 @@ export function CodexModelSelect({ locked, available, sessionId, sessionPreferen
   useEffect(() => {
     if (!speedSupported && !ultrafastSupported && pane === 'speed') setPane('root')
     if (!verbositySupported && pane === 'verbosity') setPane('root')
-  }, [pane, speedSupported, ultrafastSupported, verbositySupported])
+    if (!cyberVisible && pane === 'cyber') setPane('root')
+  }, [pane, speedSupported, ultrafastSupported, verbositySupported, cyberVisible])
 
   const close = (restoreFocus = false) => {
     trace.current?.('closed')
@@ -338,6 +354,7 @@ export function CodexModelSelect({ locked, available, sessionId, sessionPreferen
       {reasoning === undefined ? null : cell('effort', t('effortLabel'), effortLabel)}
       {(speedSupported || ultrafastSupported) && cell('speed', t('speedTitle'), sessionReady ? t(local.speedMode === 'default' ? 'speedFollowDefault' : speedKey) : undefined)}
       {verbositySupported && cell('verbosity', t('verbosityTitle'), verbosityLabel)}
+      {cyberVisible && cell('cyber', t('daybreakTitle'), sessionReady ? cyber.label : undefined)}
     </>
   } else if (pane === 'model') {
     content = <>
@@ -377,6 +394,8 @@ export function CodexModelSelect({ locked, available, sessionId, sessionPreferen
     </>
   } else if (pane === 'verbosity') {
     content = verbosityItems.map(item => option({ key: item.id, label: item.label, description: item.description, selected: local.outputVerbosity === item.id, disabled: !sessionWritable, onClick: () => choosePreference(OUTPUT_VERBOSITY_FIELD, item.id) }))
+  } else if (pane === 'cyber') {
+    content = cyber.items.map(item => option({ key: item.id, label: item.label, selected: cyber.value === item.id, disabled: !sessionWritable, onClick: () => choosePreference(CYBER_ACCESS_PROGRAM_FIELD, item.id) }))
   }
 
   const menu = open ? <div
