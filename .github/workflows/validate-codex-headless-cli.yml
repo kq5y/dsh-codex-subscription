@@ -1,0 +1,83 @@
+name: Validate Codex Headless model CLI
+on:
+  push:
+    branches: [feat/codex-headless-model-cli]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.repository == 'kq5y/dsh-codex-subscription' && github.ref == 'refs/heads/feat/codex-headless-model-cli'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5
+        with:
+          version: 11.26.0
+          run_install: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Test the Headless CLI
+        run: node --test tests/codex-headless-cli.test.mjs
+      - name: Run behavior tests
+        run: pnpm run test:behavior
+      - name: Run delivery tests
+        run: pnpm run test:delivery
+      - name: Verify unchanged generated bundles
+        run: |
+          pnpm run build
+          git diff --exit-code -- lib
+      - name: Pack and inspect the installed CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm pack --pack-destination .artifacts
+          artifact="$(find .artifacts -maxdepth 1 -name '*.tgz' -print -quit)"
+          test -n "$artifact"
+          mkdir "$RUNNER_TEMP/headless-package"
+          tar -xzf "$artifact" -C "$RUNNER_TEMP/headless-package"
+          test -f "$RUNNER_TEMP/headless-package/package/bin/dsh-codex-headless.mjs"
+          node "$RUNNER_TEMP/headless-package/package/bin/dsh-codex-headless.mjs" --help
+      - name: Verify model selection with the official DSH CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          runner="$RUNNER_TEMP/headless-dsh"
+          mkdir -p "$runner"
+          printf '%s\n' '{"private":true,"dependencies":{"@deepseek-ai/dsh":"0.2.2-rc.5"}}' > "$runner/package.json"
+          node .github/scripts/pin-official-cohort.mjs "$runner" 0.2.2-rc.5
+          pnpm --dir "$runner" --config.minimum-release-age=0 install --ignore-scripts
+          export DSH_HOME="$RUNNER_TEMP/headless-dsh-home"
+          export DSH_CODEX_DSH_ENTRY="$runner/node_modules/@deepseek-ai/dsh/lib/bin.js"
+          launcher="$RUNNER_TEMP/headless-package/package/bin/dsh-codex-headless.mjs"
+          node "$launcher" -m gpt-5.6-sol --dump-config > "$RUNNER_TEMP/sol-config.yml"
+          node "$launcher" --model openai-codex/gpt-6-luna --dump-config > "$RUNNER_TEMP/luna-config.yml"
+          DSH_CODEX_MODEL=gpt-6-sol node "$launcher" --dump-config > "$RUNNER_TEMP/env-config.yml"
+          for pair in sol:gpt-5.6-sol luna:gpt-6-luna env:gpt-6-sol; do
+            name="${pair%%:*}"
+            model="${pair#*:}"
+            file="$RUNNER_TEMP/$name-config.yml"
+            grep -F 'openai-codex' "$file"
+            grep -F "$model" "$file"
+          done
+      - name: Remove one-shot validation workflow after success
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git rm .github/workflows/validate-codex-headless-cli.yml
+          git commit -m 'ci: remove completed one-shot Headless CLI validation'
+          git -c credential.helper= -c credential.helper='!f() { printf "username=x-access-token\npassword=%s\n" "$GH_TOKEN"; }; f' push origin HEAD:refs/heads/feat/codex-headless-model-cli

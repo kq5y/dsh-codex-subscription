@@ -78,6 +78,15 @@ test('an independent published compatibility patch does not block testing main c
   assert.match(result.stderr, /compatibility releases can advance independently/u)
 })
 
+test('the packaged Codex Headless CLI is a runtime change', () => {
+  const result = plan(['bin/dsh-codex-headless.mjs'])
+  assert.equal(result.status, 0, result.stderr)
+  const output = JSON.parse(result.stdout).plan
+  assert.equal(output.behavior, true)
+  assert.equal(output.delivery, true)
+  assert.equal(output.runtime, true)
+})
+
 test('a versioned runtime change runs behavior and installed-product acceptance', () => {
   const result = plan(['src/index.js'], '1.11.0')
   assert.equal(result.status, 0, result.stderr)

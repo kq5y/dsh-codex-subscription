@@ -13,7 +13,35 @@ Remote Control exposes advertised programs in `model/list.availableAccessProgram
 
 ## Headless and profile defaults
 
-Install the same Git build in the Headless profile. The model is selected normally in DSH; the model ID does not change.
+Install the same Git build in the Headless profile. Use the normal DSH model selection, or choose a Codex model for one invocation with the packaged `dsh-codex-headless` launcher.
+
+```sh
+DSH_CODEX_DAYBREAK=blue dsh-codex-headless -m gpt-5.6-sol "Review this repository for security issues"
+dsh-codex-headless --model gpt-6-luna --json "Summarize the repository"
+DSH_CODEX_MODEL=gpt-6-sol dsh-codex-headless "Review the code"
+```
+
+The launcher consumes its leading `-m` / `--model` (or `--model=...`) flag, or uses `DSH_CODEX_MODEL` when no flag is present. Accepts a model ID or `openai-codex/<model-id>`. Remaining Headless options, including `--json`, `--session-id` and `-` for stdin, are passed unchanged. If needed, put additional `--patch <file>` options before the task options; the launcher applies its model overlay last. It uses DSH's own `agent-default-model` and `--patch` contract, not a provider payload rewrite, and does not save a profile default. A resumed session follows the host version's model-selection/resume behavior. Model availability and entitlement are still checked by the existing Codex adapter and server.
+
+DSH profile installations keep package executables inside the profile rather than necessarily placing them on PATH. If the command is not on PATH, invoke the installed entry directly (replace the profile directory if DSH_HOME is customized):
+
+```sh
+node "${DSH_HOME:-$HOME/.dsh}/profiles/headless/node_modules/dsh-codex-subscription/bin/dsh-codex-headless.mjs" -m gpt-5.6-sol "Review the code"
+```
+
+PowerShell (using the default DSH home):
+
+```powershell
+$env:DSH_CODEX_DAYBREAK = "blue"
+node "$HOME/.dsh/profiles/headless/node_modules/dsh-codex-subscription/bin/dsh-codex-headless.mjs" -m gpt-5.6-sol "Review the code"
+Remove-Item Env:DSH_CODEX_DAYBREAK
+```
+
+The wrapper expects `dsh` on PATH. For a nonstandard DSH CLI installation, set `DSH_CODEX_DSH_ENTRY` to the absolute executable or the official `@deepseek-ai/dsh/lib/bin.js` path. On Windows it resolves the actual executable or JavaScript entry instead of interpolating prompts into a shell command.
+
+The launcher does not change credential-store or permission settings. DSH versions that disable saved authentication in the Headless template need the documented [Headless credentials overlay](https://github.com/deepseek-ai/deepseek-harness/blob/main/packages/bundle/headless/README.md#credentials) to use an existing OAuth sign-in; pass that file using a leading `--patch` option or configure it in the profile. The launcher does not request or grant new credentials.
+
+The original invocation without a model override remains supported:
 
 ```sh
 dsh plugin --profile headless add git+https://github.com/kq5y/dsh-codex-subscription.git#main

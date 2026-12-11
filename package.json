@@ -5,6 +5,9 @@
   "description": "Use ChatGPT and Codex subscriptions in DeepSeek Harness with OAuth, quota, safe resets, web search, images and Fast mode, and control DSH from the ChatGPT mobile app (Beta)",
   "type": "module",
   "main": "./lib/index.js",
+  "bin": {
+    "dsh-codex-headless": "./bin/dsh-codex-headless.mjs"
+  },
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
@@ -14,6 +17,8 @@
   },
   "files": [
     "lib/*.js",
+    "bin/dsh-codex-headless.mjs",
+    "docs/daybreak.md",
     "native/linux-voice-helper.py",
     "locale/*.json",
     "docs/plugin/*.md",

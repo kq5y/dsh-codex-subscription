@@ -51,6 +51,7 @@ const plannerChanged = fullAcceptance || matches([/^scripts\/(?:ci-change-plan|t
 const changedTest = group => files.some(file => testGroup(file) === group)
 const runtime = fullAcceptance || matches([
   /^src\//u,
+  /^bin\//u,
   /^lib\//u,
   /^cordis\.patch\.yml$/u,
   /^tsdown\.config\.mjs$/u,
