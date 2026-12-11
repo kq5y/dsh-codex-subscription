@@ -1,3 +1,4 @@
+import { CYBER_ACCESS_PROGRAM_FIELD, CYBER_ACCESS_PROGRAMS, DEFAULT_CYBER_ACCESS_PROGRAM } from './cyber-access-program.js'
 import { useId, useState } from 'react'
 import { Hint, SettingsLabel } from './client-hint.jsx'
 import { Radios, SwitchRow } from './client-preferences-shared.jsx'
@@ -112,6 +113,23 @@ function SpeedPreference({ snapshot, preference, t }) {
   </div>
 }
 
+function DaybreakProfilePreference({ snapshot, preference, t }) {
+  const supported = new Set((snapshot.cyberAccessModels ?? []).flatMap(entry => entry.programs))
+  const current = snapshot[CYBER_ACCESS_PROGRAM_FIELD] ?? DEFAULT_CYBER_ACCESS_PROGRAM
+  const locked = snapshot.cyberAccessEnvironment !== undefined
+  if (!supported.has('daybreak_blue') && !supported.has('daybreak_red') && current === DEFAULT_CYBER_ACCESS_PROGRAM && !locked) return null
+  const labels = { default: 'daybreakDefault', standard: 'daybreakOff', daybreak_blue: 'daybreakBlue', daybreak_red: 'daybreakRed' }
+  const values = [DEFAULT_CYBER_ACCESS_PROGRAM, ...CYBER_ACCESS_PROGRAMS.filter(program => supported.has(program) || current === program)]
+  return <div className="codexSubscriptionPreference codexComposerMenuOption">
+    <div className="codexSubscriptionPreferenceCopy"><SettingsLabel description={locked
+      ? 'DSH_CODEX_DAYBREAK: ' + t(labels[snapshot.cyberAccessEnvironment])
+      : t('daybreakProfileHint')}>{t('daybreakProfileTitle')}</SettingsLabel></div>
+    <Radios snapshot={snapshot} preference={preference} field={CYBER_ACCESS_PROGRAM_FIELD} values={values}
+      name="codex-daybreak" label={t('daybreakProfileTitle')} text={value => t(labels[value])}
+      disabled={locked} disabledValues={CYBER_ACCESS_PROGRAMS.filter(program => !supported.has(program))} />
+  </div>
+}
+
 function CustomInstructionsPreference({ preference, snapshot, t }) {
   const id = useId()
   const [draft, setDraft] = useState(null)
@@ -152,6 +170,7 @@ export function ModelsPage({ preference, t, defaultModel, rpc, active, accountKe
             name="codex-model-picker" label={t('legacyModelPicker')} text={value => t(menuLabels[value])} disabled={!loaded || snapshot.saving} />
         </div>
         {loaded ? <SpeedPreference snapshot={snapshot} preference={preference} t={t} /> : null}
+        {loaded ? <DaybreakProfilePreference snapshot={snapshot} preference={preference} t={t} /> : null}
         <div className="codexSubscriptionPreference codexComposerSpeedShortcutSetting">
           <div className="codexSubscriptionPreferenceCopy"><SettingsLabel>{t('speedShortcutTitle')}</SettingsLabel></div>
           <Radios snapshot={snapshot} preference={preference} field={SPEED_SHORTCUT_FIELD} values={SPEED_SHORTCUT_STYLES}

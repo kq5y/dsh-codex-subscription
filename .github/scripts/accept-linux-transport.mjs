@@ -42,7 +42,9 @@ const cohort = { node: process.version, platform: process.platform, arch: proces
   realAccount: false, syntheticStreams: true, wireModel: 'gpt-6.2-sol' }
 await writeFile(join(output, 'cohort.json'), JSON.stringify(cohort, null, 2))
 const baseline = join(root, 'published-connection.js')
-await writeFile(baseline, execFileSync('git', ['show', 'v3.2.34:src/subscription-connection.js'], { cwd: source }))
+// The published v3.2.34 tag may be absent in a fork. Pin its verified upstream
+// commit (an ancestor of this branch) rather than depending on a local tag.
+await writeFile(baseline, execFileSync('git', ['show', '84936dd21549acf1f12b17636111949c8c739fa6:src/subscription-connection.js'], { cwd: source }))
 const before = spawnSync(process.execPath, [join(source, '.github/scripts/test-official-runtime.mjs'), runner, fixtureDependencies,
   '--test-name-pattern', 'another conversation streaming', 'tests/subscription-recovery.test.mjs'],
 { cwd: source, env: { ...env, DSH_TEST_CONNECTION_BASELINE: baseline }, encoding: 'utf8' })

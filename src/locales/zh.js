@@ -1,5 +1,7 @@
 export const zh = {
   "daybreakTitle": "Daybreak",
+  "daybreakProfileTitle": "默认 Daybreak",
+  "daybreakProfileHint": "除非会话或启动环境变量另有指定，否则使用此配置的默认值。",
   "daybreakDefault": "默认（不指定）",
   "daybreakOff": "关闭（标准）",
   "daybreakBlue": "开启（Blue）",

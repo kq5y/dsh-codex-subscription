@@ -2,6 +2,8 @@
 
 export default {
   "daybreakTitle": "Daybreak",
+  "daybreakProfileTitle": "Daybreak predeterminado",
+  "daybreakProfileHint": "Usa el valor del perfil salvo que la conversación o el entorno de inicio lo cambien.",
   "daybreakDefault": "Predeterminado (sin anulación)",
   "daybreakOff": "Desactivado (estándar)",
   "daybreakBlue": "Activado (Blue)",

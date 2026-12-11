@@ -2,6 +2,8 @@
 
 export default {
   "daybreakTitle": "Daybreak",
+  "daybreakProfileTitle": "Daybreak по умолчанию",
+  "daybreakProfileHint": "Использует настройку профиля, если она не переопределена сеансом или средой запуска.",
   "daybreakDefault": "По умолчанию (без переопределения)",
   "daybreakOff": "Выкл. (стандарт)",
   "daybreakBlue": "Вкл. (Blue)",

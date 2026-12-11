@@ -6,6 +6,7 @@ import vm from 'node:vm'
 import test from 'node:test'
 import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots'
 import * as settingsContract from '../src/settings-contract.js'
+import * as cyberAccessProgram from '../src/cyber-access-program.js'
 import { en, zh } from '../src/client-locales.js'
 import { registerLegacyModelPicker, watchComposerModelPickerConflict } from '../src/client-model-picker-slot.js'
 import { createPreferenceController } from '../src/preference-controller.js'
@@ -82,6 +83,7 @@ async function component(file, name, props, additions = {}, invoke = (fn, value)
     usePreferenceSnapshot: () => ({}), uiLocale: () => 'en-US', fill: value => value, percent: String, windowLabel: String, validDate }
   const dependencies = { react: hooks, 'react/jsx-runtime': { jsx: element, jsxs: element },
     './client-shared.js': shared, './rpc-contract.js': { CHANNEL: 'fixture' },
+    './cyber-access-program.js': cyberAccessProgram,
     './client-recovery.js': { recoveryCall: (rpc, endpoint, payload) => rpc.call('fixture', endpoint, payload) },
     ...additions }
   const runCompiled = (targetFile, compiledCode) => {
@@ -266,6 +268,7 @@ test('the classic picker toggles supported speed inside the model menu and shows
   const b = { ...a, outputVerbosity: 'medium' }
   const snapshots = new Map([['a', a], ['b', b]])
   const models = [{ id: 'gpt-6.1-sol', name: 'GPT-6.1-Sol' }]
+  profile.cyberAccessModels = [{ id: models[0].id, programs: ['standard', 'daybreak_blue'] }]
   const state = { status: 'ready', groups: [{ id: 'openai-codex', models }], current: { provider: 'openai-codex', model: models[0].id }, failures: [], error: null }
   const sessionPreferences = { set: async (id, patch, expected) => {
     assert.equal(snapshots.get(id), expected)
@@ -279,9 +282,30 @@ test('the classic picker toggles supported speed inside the model menu and shows
   const find = (className, label) => nodes(h.tree, node => node.props.className === className && (!label || nodes(node, item => item.props.children === label).length))[0]
   const trigger = () => find('codexModelSelectTrigger')
   const bolt = () => find('codexModelSelectBolt')
+  const daybreak = () => find('codexModelSelectDaybreak')
+  const openDaybreak = () => { trigger().props.onClick(); h.render(); find('codexModelSelectCell', 'daybreakTitle').props.onClick(); h.render() }
   const openSpeed = () => { trigger().props.onClick(); h.render(); find('codexModelSelectCell', 'speedTitle').props.onClick(); h.render() }
   try {
     assert.equal(bolt(), undefined)
+    assert.equal(daybreak(), undefined)
+    openDaybreak()
+    find('codexModelSelectOption', 'daybreakBlue').props.onClick(); h.render()
+    assert.equal(a.cyberAccessProgram, 'daybreak_blue')
+    assert.equal(daybreak().props['data-program'], 'daybreak_blue')
+    assert.match(trigger().props['aria-label'], /daybreakTitle.*daybreakBlue/u)
+    openDaybreak()
+    find('codexModelSelectOption', 'daybreakOff').props.onClick(); h.render()
+    assert.equal(daybreak(), undefined)
+    profile.cyberAccessProgram = 'daybreak_blue'
+    openDaybreak()
+    find('codexModelSelectOption', 'speedFollowDefault').props.onClick(); h.render()
+    assert.equal(daybreak().props['data-program'], 'daybreak_blue')
+    profile.cyberAccessEnvironment = 'default'; h.render()
+    assert.equal(daybreak(), undefined)
+    delete profile.cyberAccessEnvironment
+    delete profile.cyberAccessProgram
+    h.render()
+    assert.equal(daybreak(), undefined)
     openSpeed()
     find('codexModelSelectOption', 'speedFast').props.onClick(); h.render()
     assert.equal(a.speedMode, 'fast')
@@ -434,6 +458,33 @@ test('a third-party owner can expose standard options; labels yield without repl
   } finally { dispose() }
   assert.deepEqual(core.entries(menu).map(e => e.component), [owner])
   assert.deepEqual(core.entries(options).map(e => e.component), [team])
+})
+
+test('native Daybreak glyph reflects effective advertised access and not another provider', async () => {
+  const snapshot = { status: 'ready', cyberAccessProgram: 'daybreak_blue' }
+  const model = { id: 'eligible', name: 'Eligible' }
+  const profile = { status: 'ready', cyberAccessModels: [{ id: model.id, programs: ['standard', 'daybreak_blue', 'daybreak_red'] }] }
+  const props = { available: true, sessionId: 'a', provider: { id: 'openai-codex' }, model, placement: 'trigger', selected: true, resolveText: text => text, t: key => key }
+  const h = await component('client-model-select.jsx', 'CodexModelLabel', props, { './settings-contract.js': settingsContract, './client-shared.js': {
+    usePreferenceSnapshot: () => profile, useSessionPreferenceSnapshot: () => snapshot,
+  } })
+  const glyph = () => nodes(h.tree, node => node.props.className === 'codexModelSelectDaybreak')[0]
+  try {
+    assert.equal(glyph().props['data-program'], 'daybreak_blue')
+    snapshot.cyberAccessProgram = 'daybreak_red'; h.render()
+    assert.equal(glyph().props['data-program'], 'daybreak_red')
+    profile.cyberAccessEnvironment = 'standard'; h.render()
+    assert.equal(glyph(), undefined)
+    delete profile.cyberAccessEnvironment
+    snapshot.cyberAccessProgram = 'default'; profile.cyberAccessProgram = 'daybreak_blue'; h.render()
+    assert.equal(glyph().props['data-program'], 'daybreak_blue')
+    h.render({ model: { id: 'unavailable', name: 'Unavailable' } })
+    assert.equal(glyph(), undefined)
+    h.render({ model, selected: false })
+    assert.equal(glyph(), undefined)
+    h.render({ selected: true, provider: { id: 'deepseek' } })
+    assert.equal(glyph(), undefined)
+  } finally { h.dispose() }
 })
 
 test('inline speed indication preserves model badges and never marks another provider or unselected model', async () => {

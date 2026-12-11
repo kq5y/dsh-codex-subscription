@@ -1,3 +1,4 @@
+import { CYBER_ACCESS_PROGRAM_FIELD, CYBER_ACCESS_PROGRAMS, DEFAULT_CYBER_ACCESS_PROGRAM } from './cyber-access-program.js'
 import {
   QUICK_QUOTA_MODE_FIELD, QUICK_QUOTA_MODE_OFF, QUICK_QUOTA_MODE_PERCENT, QUICK_QUOTA_MODE_BAR, QUICK_QUOTA_MODE_FORECAST,
   SEARCH_PROVIDER_FIELD, SEARCH_PROVIDER_AUTO, SEARCH_PROVIDER_DSH, SEARCH_PROVIDER_CODEX, DEFAULT_SEARCH_PROVIDER,
@@ -14,6 +15,7 @@ import { SUBAGENT_EFFORTS } from './subagent-defaults.js'
 
 // One enum contract feeds persisted Host schemas and RPC writes.
 export const PREFERENCE_FIELDS = Object.freeze({
+  [CYBER_ACCESS_PROGRAM_FIELD]: { choices: [DEFAULT_CYBER_ACCESS_PROGRAM, ...CYBER_ACCESS_PROGRAMS], default: DEFAULT_CYBER_ACCESS_PROGRAM, error: 'Invalid Cyber access program preference' },
   compactionMode: { choices: ['dsh', 'cloud'], default: 'dsh', error: 'Invalid compaction mode' },
   reasoningCache: { choices: ['off', 'on', 'sol'], default: 'on', error: 'Invalid reasoning cache preference' },
   [DEFAULT_REASONING_EFFORT_FIELD]: { choices: DEFAULT_REASONING_EFFORTS, default: DEFAULT_REASONING_EFFORT, error: 'Invalid default reasoning effort' },

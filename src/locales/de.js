@@ -2,6 +2,8 @@
 
 export default {
   "daybreakTitle": "Daybreak",
+  "daybreakProfileTitle": "Daybreak-Standardwert",
+  "daybreakProfileHint": "Verwendet den Profilstandard, sofern ihn die Sitzung oder Startumgebung nicht überschreibt.",
   "daybreakDefault": "Standard (keine Vorgabe)",
   "daybreakOff": "Aus (Standard)",
   "daybreakBlue": "Ein (Blue)",

@@ -2,6 +2,8 @@
 
 export default {
   "daybreakTitle": "Daybreak",
+  "daybreakProfileTitle": "Daybreakの既定値",
+  "daybreakProfileHint": "会話や起動時の環境変数で上書きされない限り、このプロファイルの既定値を使用します。",
   "daybreakDefault": "既定（指定なし）",
   "daybreakOff": "オフ（標準）",
   "daybreakBlue": "オン（Blue）",

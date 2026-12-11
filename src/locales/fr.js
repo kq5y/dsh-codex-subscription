@@ -2,6 +2,8 @@
 
 export default {
   "daybreakTitle": "Daybreak",
+  "daybreakProfileTitle": "Daybreak par défaut",
+  "daybreakProfileHint": "Utilise le réglage du profil sauf remplacement par la conversation ou l’environnement de lancement.",
   "daybreakDefault": "Par défaut (sans remplacement)",
   "daybreakOff": "Désactivé (standard)",
   "daybreakBlue": "Activé (Blue)",

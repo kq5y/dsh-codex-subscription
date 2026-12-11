@@ -52,7 +52,13 @@ function publish(file, value, { create = false } = {}) {
  */
 export function createSessionPreferences({ directory, defaults, parentSpeed = () => undefined, now = Date.now }) {
   const startedAt = now()
-  const startup = choices(defaults())
+  // Daybreak follows the live profile by default; never copy the profile's
+  // explicit program into new or migrated sidecars. Only session writes set it.
+  const profileChoices = () => {
+    const { [CYBER_ACCESS_PROGRAM_FIELD]: _program, ...rest } = defaults() ?? {}
+    return choices(rest)
+  }
+  const startup = profileChoices()
   const legacyFile = directory && join(directory, 'legacy-defaults.json')
   const live = new Map()
   const overrides = new Map()
@@ -75,7 +81,7 @@ export function createSessionPreferences({ directory, defaults, parentSpeed = ()
         // Publication also happens on restore. A pre-upgrade session without a
         // sidecar keeps the one-time migration defaults, even if first opened later.
         const fresh = (header?.createdAt ?? startedAt) >= startedAt
-        value = fresh ? choices(defaults()) : legacyDefaults()
+        value = fresh ? profileChoices() : legacyDefaults()
         if (fresh && header?.origin === 'subagent') {
           const inherited = parentSpeed(header.parentSession)
           if (inherited !== undefined) value = choices({ ...value, speedMode: inherited })

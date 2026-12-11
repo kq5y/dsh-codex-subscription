@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { fromAppServerCyberProgram, parseCyberAccessPrograms, toAppServerCyberProgram, withCyberAccessProgram } from '../src/cyber-access-program.js'
+import { fromAppServerCyberProgram, parseCyberAccessPrograms, parseCyberAccessEnvironment, resolveCyberAccessPreference, toAppServerCyberProgram, withCyberAccessProgram } from '../src/cyber-access-program.js'
 import { parseOfficialModelCatalog, createOfficialModelCatalog } from '../src/model-catalog.js'
 import { createSessionPreferences } from '../src/session-preferences.js'
 import { createSessionPreferenceController } from '../src/client-session-preferences.js'
@@ -13,6 +13,40 @@ const slug = 'test-model'
 const available = ['standard', 'daybreak_blue', 'daybreak_red']
 const raw = { models: [{ slug, visibility: 'list', available_access_programs: { cyber: available } }] }
 const standard = { speedMode: 'standard', outputVerbosity: 'default' }
+
+test('headless environment overrides explicit session and live profile without fabricating access', () => {
+  assert.equal(parseCyberAccessEnvironment(undefined), undefined)
+  for (const [input, expected] of [['blue', 'daybreak_blue'], ['RED', 'daybreak_red'], ['off', 'standard'], ['default', 'default'], ['daybreak_blue', 'daybreak_blue']]) {
+    assert.equal(parseCyberAccessEnvironment(input), expected)
+  }
+  for (const invalid of ['', 'typo', 'true', 'constructor']) assert.throws(() => parseCyberAccessEnvironment(invalid), /Invalid DSH_CODEX_DAYBREAK/)
+  assert.equal(resolveCyberAccessPreference(undefined, 'daybreak_blue'), 'daybreak_blue')
+  assert.equal(resolveCyberAccessPreference('default', 'daybreak_blue'), 'daybreak_blue')
+  assert.equal(resolveCyberAccessPreference('standard', 'daybreak_blue'), 'standard')
+  assert.equal(resolveCyberAccessPreference('daybreak_red', 'daybreak_blue', parseCyberAccessEnvironment('off')), 'standard')
+  assert.equal(resolveCyberAccessPreference('daybreak_red', 'daybreak_blue', parseCyberAccessEnvironment('default')), 'default')
+  const selected = resolveCyberAccessPreference(undefined, undefined, parseCyberAccessEnvironment('blue'))
+  assert.throws(() => withCyberAccessProgram({ model: slug }, selected, ['standard'], slug), /unavailable/)
+})
+
+test('new and restored sessions follow live profile defaults without persisting them as session overrides', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'codex-cyber-profile-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const profile = { ...standard, cyberAccessProgram: 'daybreak_blue' }
+  const session = { id: 'profile-default', header: { createdAt: 11 } }
+  const boot = () => createSessionPreferences({ directory, defaults: () => profile, now: () => 10 })
+  let store = boot()
+  store.created(session)
+  assert.equal(store.current(session).cyberAccessProgram, undefined)
+  assert.equal(resolveCyberAccessPreference(store.forRequest(session).cyberAccessProgram, profile.cyberAccessProgram), 'daybreak_blue')
+  store.update(session, { cyberAccessProgram: 'standard' })
+  store = boot()
+  store.created(session)
+  assert.equal(resolveCyberAccessPreference(store.forRequest(session).cyberAccessProgram, profile.cyberAccessProgram), 'standard')
+  store.update(session, { cyberAccessProgram: 'default' })
+  profile.cyberAccessProgram = 'daybreak_red'
+  assert.equal(resolveCyberAccessPreference(store.forRequest(session).cyberAccessProgram, profile.cyberAccessProgram), 'daybreak_red')
+})
 
 test('catalog accepts known wire values only, never inferring Daybreak from a model name', () => {
   assert.equal(parseCyberAccessPrograms(undefined), undefined)
