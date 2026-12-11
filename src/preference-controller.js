@@ -1,3 +1,4 @@
+import { CYBER_ACCESS_PROGRAM_FIELD, normalizeCyberAccessPreference } from './cyber-access-program.js'
 import { CHANNEL, unwrap } from './rpc-contract.js'
 import { normalizeReasoningCache } from './preference-fields.js'
 import { FETCH_ORDER_FIELD, FETCH_ORDER_RELOAD_REQUIRED } from './fetch-order.js'
@@ -127,6 +128,8 @@ export function createPreferenceController(rpc) {
       fetchOrderAvailable: value?.fetchOrderAvailable === true,
       fetchRoutingAvailable,
       speedMode: normalizeSpeedMode(value?.[SPEED_MODE_FIELD]),
+      [CYBER_ACCESS_PROGRAM_FIELD]: normalizeCyberAccessPreference(value?.[CYBER_ACCESS_PROGRAM_FIELD]),
+      cyberAccessEnvironment: value?.cyberAccessEnvironment,
       [SPEED_SHORTCUT_FIELD]: normalizeSpeedShortcut(value?.[SPEED_SHORTCUT_FIELD]),
       [CUSTOM_INSTRUCTIONS_FIELD]: value?.[CUSTOM_INSTRUCTIONS_FIELD] ?? '',
       outputVerbosity: normalizeOutputVerbosity(value?.[OUTPUT_VERBOSITY_FIELD]),
@@ -227,6 +230,8 @@ export function createPreferenceController(rpc) {
         fetchSources: Array.isArray(value?.fetchSources) ? value.fetchSources : [],
         fetchOrderAvailable: value?.fetchOrderAvailable === true,
         [SPEED_MODE_FIELD]: normalizeSpeedMode(value?.[SPEED_MODE_FIELD]),
+        [CYBER_ACCESS_PROGRAM_FIELD]: normalizeCyberAccessPreference(value?.[CYBER_ACCESS_PROGRAM_FIELD]),
+        cyberAccessEnvironment: value?.cyberAccessEnvironment,
         [CUSTOM_INSTRUCTIONS_FIELD]: typeof value?.[CUSTOM_INSTRUCTIONS_FIELD] === 'string' ? value[CUSTOM_INSTRUCTIONS_FIELD] : '',
         [OUTPUT_VERBOSITY_FIELD]: normalizeOutputVerbosity(value?.[OUTPUT_VERBOSITY_FIELD]),
         [INPUT_IMAGE_DETAIL_FIELD]: normalizeInputImageDetail(value?.[INPUT_IMAGE_DETAIL_FIELD]),

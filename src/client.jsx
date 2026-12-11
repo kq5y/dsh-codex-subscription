@@ -93,7 +93,7 @@ export function apply(ctx) {
   }, 'codex-subscription: image controls')
   const accountStatus = createAccountStatusController(rpc)
   ctx.effect(() => {
-    void preference.load()
+    void preference.load().then(() => preference.refreshModels())
     void accountStatus.load()
     const disposeReset = ctx.on('connection/reset', () => {
       optionsMenu.set(undefined)

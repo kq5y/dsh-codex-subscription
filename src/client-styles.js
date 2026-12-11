@@ -7,6 +7,9 @@ export const STYLE = `
 .codexModelSelectBolt{display:block;flex:none;width:14px;height:14px;color:var(--dsw-alias-label-primary)}
 .codexModelInlineLabel{display:inline}
 .codexModelInlineLabel>.codexModelSelectBolt{display:inline-block;vertical-align:-2px;margin-inline-end:4px}
+.codexModelSelectDaybreak{display:block;flex:none;width:16px;height:16px;color:#4386df}
+.codexModelSelectDaybreak[data-program=daybreak_red]{color:#df6464}
+.codexModelInlineLabel>.codexModelSelectDaybreak{display:inline-block;vertical-align:-3px;margin-inline-end:4px}
 .codexModelInlineLabel[data-placement=trigger]>.codexModelCatalogBadge{margin-inline-end:4px}
 .codexModelInlineLabel:not([data-placement=trigger])>.codexModelCatalogBadge{margin-inline-start:4px}
 .codexModelCatalogBadge{font-size:11px;line-height:16px;padding:0 3px;border-radius:4px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-secondary)}

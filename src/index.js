@@ -1,4 +1,4 @@
-import { CYBER_ACCESS_PROGRAM_FIELD, isExplicitCyberAccessProgram } from './cyber-access-program.js'
+import { CYBER_ACCESS_ENV, CYBER_ACCESS_PROGRAM_FIELD, isExplicitCyberAccessProgram, parseCyberAccessEnvironment, resolveCyberAccessPreference } from './cyber-access-program.js'
 import { createRequire } from 'node:module'
 import { hostname } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
@@ -140,6 +140,7 @@ const settingsFields = {
 export const Config = z.object(Object.fromEntries(Object.entries(settingsFields).map(([key, field]) => [key, field.extra('volatile', true)])))
 
 export function apply(ctx, config = {}) {
+  const environmentCyberAccessProgram = parseCyberAccessEnvironment(process.env[CYBER_ACCESS_ENV])
   const settings = createSettingsAdapter(ctx, config)
   if (!process.env.NODE_TEST_CONTEXT) diagnosticLog.attach(dshHomePath('state', 'codex-subscription', 'diagnostic-log.jsonl'))
   diagnosticLog.info('plugin', `loaded ${PACKAGE_VERSION}`, `DSH ${hostDshVersion() ?? 'unknown'}, node ${process.version}, ${process.platform}`)
@@ -257,9 +258,12 @@ export function apply(ctx, config = {}) {
     sessionPrefs.disposed(session)
   })
   const resolveRequestPreferences = options => {
-    if (typeof options?.sessionId !== 'string') return settings.get()
-    const session = liveSession(options.sessionId)
-    return session ? sessionRequestPreferences(session) : safeSessionPreferences
+    const defaults = settings.get()
+    const session = typeof options?.sessionId === 'string' ? liveSession(options.sessionId) : undefined
+    const selected = session ? sessionRequestPreferences(session)
+      : typeof options?.sessionId === 'string' ? safeSessionPreferences : defaults
+    return { ...selected, [CYBER_ACCESS_PROGRAM_FIELD]: resolveCyberAccessPreference(
+      selected[CYBER_ACCESS_PROGRAM_FIELD], defaults[CYBER_ACCESS_PROGRAM_FIELD], environmentCyberAccessProgram) }
   }
   const resolvePreferenceSession = async (id, signal) => {
     const live = liveSession(id)
@@ -365,6 +369,7 @@ export function apply(ctx, config = {}) {
   const preferences = createPluginPreferencesService({
     ctx,
     settings,
+    environmentCyberAccessProgram,
     modelCatalog,
     subagentCatalog,
     subagentCli,

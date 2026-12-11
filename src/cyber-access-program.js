@@ -1,10 +1,29 @@
 // These are the Responses API wire values, not model identifiers or grants.
 export const CYBER_ACCESS_PROGRAM_FIELD = 'cyberAccessProgram'
 export const DEFAULT_CYBER_ACCESS_PROGRAM = 'default'
+export const CYBER_ACCESS_ENV = 'DSH_CODEX_DAYBREAK'
 export const CYBER_ACCESS_PROGRAMS = Object.freeze(['standard', 'daybreak_blue', 'daybreak_red'])
 
 export const isExplicitCyberAccessProgram = value => CYBER_ACCESS_PROGRAMS.includes(value)
 export const normalizeCyberAccessPreference = value => isExplicitCyberAccessProgram(value) ? value : DEFAULT_CYBER_ACCESS_PROGRAM
+
+/** A launch-time override. "default" explicitly omits the attribute, rather
+ * than inheriting the profile. Reject typos instead of silently using another mode. */
+export function parseCyberAccessEnvironment(raw) {
+  if (raw === undefined) return undefined
+  const value = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+  const aliases = { default: 'default', off: 'standard', blue: 'daybreak_blue', red: 'daybreak_red' }
+  if (Object.hasOwn(aliases, value)) return aliases[value]
+  if (isExplicitCyberAccessProgram(value)) return value
+  throw new Error('Invalid DSH_CODEX_DAYBREAK: expected default, off, blue, or red')
+}
+
+/** Environment > explicit session/phone turn selection > live profile default.
+ * A missing session selection follows the profile without changing its sidecar. */
+export function resolveCyberAccessPreference(session, profile, environment) {
+  if (environment !== undefined) return normalizeCyberAccessPreference(environment)
+  return isExplicitCyberAccessProgram(session) ? session : normalizeCyberAccessPreference(profile)
+}
 
 /** Only the authenticated model catalog may advertise an explicit selection. */
 export function parseCyberAccessPrograms(value) {

@@ -1,3 +1,4 @@
+import { CYBER_ACCESS_PROGRAM_FIELD, normalizeCyberAccessPreference } from './cyber-access-program.js'
 import { readCapabilitySettings } from './capability-settings.js'
 import { FETCH_ORDER_FIELD } from './fetch-order.js'
 import { normalizeReasoningCache } from './preference-fields.js'
@@ -59,6 +60,7 @@ import { inspectSubagentRuntime } from './subagent-runtime.js'
 export function createPluginPreferencesService({
   ctx,
   settings,
+  environmentCyberAccessProgram,
   modelCatalog,
   subagentCatalog,
   subagentCli,
@@ -113,6 +115,8 @@ export function createPluginPreferencesService({
         fetchRoutingAvailable: fetchRouted,
         ...fetchOrderSettings?.status(),
         [SPEED_MODE_FIELD]: settings.get()[SPEED_MODE_FIELD],
+        [CYBER_ACCESS_PROGRAM_FIELD]: normalizeCyberAccessPreference(settings.get()[CYBER_ACCESS_PROGRAM_FIELD]),
+        ...(environmentCyberAccessProgram === undefined ? {} : { cyberAccessEnvironment: environmentCyberAccessProgram }),
         [SPEED_SHORTCUT_FIELD]: normalizeSpeedShortcut(settings.get()[SPEED_SHORTCUT_FIELD]),
         [CUSTOM_INSTRUCTIONS_FIELD]: settings.get()[CUSTOM_INSTRUCTIONS_FIELD] ?? '',
         [OUTPUT_VERBOSITY_FIELD]: normalizeOutputVerbosity(settings.get()[OUTPUT_VERBOSITY_FIELD]),

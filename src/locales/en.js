@@ -12,6 +12,8 @@ export const connectorAccountEnglish = {
 
 export const en = {
   "daybreakTitle": "Daybreak",
+  "daybreakProfileTitle": "Default Daybreak",
+  "daybreakProfileHint": "Follows the profile default unless the conversation or launch environment overrides it.",
   "daybreakDefault": "Default (no override)",
   "daybreakOff": "Off (standard)",
   "daybreakBlue": "On (Blue)",

@@ -1,4 +1,4 @@
-import { CYBER_ACCESS_PROGRAM_FIELD, CYBER_ACCESS_PROGRAMS, DEFAULT_CYBER_ACCESS_PROGRAM, normalizeCyberAccessPreference } from './cyber-access-program.js'
+import { CYBER_ACCESS_PROGRAM_FIELD, CYBER_ACCESS_PROGRAMS, DEFAULT_CYBER_ACCESS_PROGRAM, normalizeCyberAccessPreference, resolveCyberAccessPreference } from './cyber-access-program.js'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BoltIcon } from '@heroicons/react/16/solid'
 import { IconCheckOutline16, IconChevronDownOutline14, IconChevronRightOutline14, Input, useAnchoredPosition, useDismissOnOutsidePointer, usePopover } from './client-primitives.jsx'
@@ -8,11 +8,29 @@ import { resolveSessionSpeedMode } from './settings-contract.js'
 const cyberLabels = { default: 'daybreakDefault', standard: 'daybreakOff', daybreak_blue: 'daybreakBlue', daybreak_red: 'daybreakRed' }
 function cyberChoices(profile, model, session, t) {
   const programs = profile.cyberAccessModels?.find(entry => entry.id === model)?.programs ?? []
-  const value = normalizeCyberAccessPreference(session[CYBER_ACCESS_PROGRAM_FIELD])
+  const value = normalizeCyberAccessPreference(session?.[CYBER_ACCESS_PROGRAM_FIELD])
+  const environment = profile.cyberAccessEnvironment
+  const effective = resolveCyberAccessPreference(value, profile[CYBER_ACCESS_PROGRAM_FIELD], environment)
   const items = [DEFAULT_CYBER_ACCESS_PROGRAM, ...CYBER_ACCESS_PROGRAMS.filter(program => programs.includes(program))]
-    .map(id => ({ id, label: t(cyberLabels[id]) }))
-  return { items, value, label: items.find(item => item.id === value)?.label ?? t('daybreakUnavailable'),
-    visible: programs.some(program => program === 'daybreak_blue' || program === 'daybreak_red') || value !== DEFAULT_CYBER_ACCESS_PROGRAM }
+    .map(id => ({ id, label: t(id === DEFAULT_CYBER_ACCESS_PROGRAM ? 'speedFollowDefault' : cyberLabels[id]) }))
+  const label = effective === DEFAULT_CYBER_ACCESS_PROGRAM || programs.includes(effective)
+    ? t(cyberLabels[effective]) : t('daybreakUnavailable')
+  const active = session?.status === 'ready' && !profile.modelsLoading && profile.status !== 'loading' &&
+    profile.status !== 'unavailable' && programs.includes(effective) && (effective === 'daybreak_blue' || effective === 'daybreak_red')
+  return { items, value, effective, active, locked: environment !== undefined,
+    label: environment === undefined ? label : label + ' · DSH_CODEX_DAYBREAK',
+    visible: programs.some(program => program === 'daybreak_blue' || program === 'daybreak_red') ||
+      value !== DEFAULT_CYBER_ACCESS_PROGRAM || effective !== DEFAULT_CYBER_ACCESS_PROGRAM }
+}
+
+// A compact sunrise status glyph, beside the current model in both composer
+// pickers. It describes the effective, advertised program (not a server grant).
+function daybreakIcon(program, label) {
+  return <svg className="codexModelSelectDaybreak" data-program={program} viewBox="0 0 20 20" fill="none"
+    stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={label}>
+    <title>{label}</title>
+    <path d="M2 14.5h16M5 14.5a5 5 0 0 1 10 0M10 3v3M3.6 6.6l2.1 2.1m10.7-2.1-2.1 2.1M1.5 10.5l2.5 1m14.5-1-2.5 1M6 17.5h8" />
+  </svg>
 }
 
 export function createModelOptionsMenu() {
@@ -46,10 +64,12 @@ export function CodexModelLabel({ available, sessionId, sessionPreferences, prov
   const badge = model.badge && <span className="codexModelCatalogBadge" data-tone={model.badge.tone}>{resolveText(model.badge.text)}</span>
   const shortcutShown = profile.speedShortcut && profile.speedShortcut !== 'off' && supportsFast
   const bolt = tracksSpeed && speed !== SPEED_MODE_STANDARD && !shortcutShown
-  if (!badge && !bolt) return model.name
+  const cyber = tracksSpeed ? cyberChoices(profile, model.id, snapshot, t) : undefined
+  if (!badge && !bolt && !cyber?.active) return model.name
   return <span className="codexModelInlineLabel" data-placement={placement}>
     {bolt && <BoltIcon className="codexModelSelectBolt"
       aria-label={t(speed === SPEED_MODE_ULTRAFAST ? 'speedUltrafast' : 'speedFast')} />}
+    {cyber?.active && daybreakIcon(cyber.effective, t('daybreakTitle') + ' · ' + cyber.label)}
     {placement === 'trigger' && badge}{model.name}{placement !== 'trigger' && badge}
   </span>
 }
@@ -80,13 +100,13 @@ export function CodexNativeModelOptions({ available, sessionId, sessionPreferenc
     option(OUTPUT_VERBOSITY_MEDIUM, 'verbosityMedium'),
     option(OUTPUT_VERBOSITY_HIGH, 'verbosityHigh'),
   ]
-  const row = (field, label, items, value, fallbackLabel) => {
+  const row = (field, label, items, value, displayLabel, blocked = false) => {
     const open = event => {
       const menu = event.currentTarget.closest('[role="menu"]')
       if (!menu?.id) return
       const trigger = [...menu.ownerDocument.querySelectorAll('button[aria-controls]')]
         .find(button => button.getAttribute('aria-controls') === menu.id)
-      if (!trigger || disabled) return
+      if (!trigger || disabled || blocked) return
       const { width, right, bottom } = menu.getBoundingClientRect()
       const { innerWidth, innerHeight } = menu.ownerDocument.defaultView
       const isCurrent = () => trigger.isConnected && matchesModel() && sessionPreferences.getSnapshot(sessionId) === snapshot
@@ -99,21 +119,21 @@ export function CodexNativeModelOptions({ available, sessionId, sessionPreferenc
       dismiss()
     }
     return <button type="button" role="menuitem" className="codexModelSelectCell" aria-haspopup="menu"
-      data-codex-model-option={field} disabled={disabled} onClick={open} onKeyDown={event => {
+      data-codex-model-option={field} disabled={disabled || blocked} onClick={open} onKeyDown={event => {
         if (event.key !== 'ArrowRight') return
         event.preventDefault()
         event.stopPropagation()
         open(event)
       }}>
       <span className="codexModelSelectCellLabel">{label}</span>
-      <span className="codexModelSelectCellValue">{items.find(item => item.id === value)?.label ?? fallbackLabel}</span>
+      <span className="codexModelSelectCellValue">{displayLabel ?? items.find(item => item.id === value)?.label}</span>
       <IconChevronRightOutline14 className="codexModelSelectCellChevron" />
     </button>
   }
   return <>
     {(fast || ultrafast) && row(SPEED_MODE_FIELD, t('speedTitle'), speedItems, snapshot.speedMode === 'default' ? 'default' : speed)}
     {verbosity && row(OUTPUT_VERBOSITY_FIELD, t('verbosityTitle'), verbosityItems, snapshot.outputVerbosity)}
-    {cyber.visible && row(CYBER_ACCESS_PROGRAM_FIELD, t('daybreakTitle'), cyber.items, cyber.value, cyber.label)}
+    {cyber.visible && row(CYBER_ACCESS_PROGRAM_FIELD, t('daybreakTitle'), cyber.items, cyber.value, cyber.label, cyber.locked)}
   </>
 }
 
@@ -254,6 +274,9 @@ export function CodexModelSelect({ locked, available, sessionId, sessionPreferen
   const verbosityLabel = verbosityItems.find(item => item.id === local.outputVerbosity)?.label
   const cyber = cyberChoices(preferenceSnapshot, state.current?.model, local, t)
   const cyberVisible = state.current?.provider === 'openai-codex' && cyber.visible
+  const cyberActive = available && state.current?.provider === 'openai-codex' && cyber.active
+  const triggerLabel = [modelLabel, fast ? t(speedKey) : undefined,
+    cyberActive ? t('daybreakTitle') + ' · ' + cyber.label : undefined].filter(Boolean).join(' · ')
   const busy = state.status === 'selecting'
 
   useLayoutEffect(() => {
@@ -333,10 +356,11 @@ export function CodexModelSelect({ locked, available, sessionId, sessionPreferen
     <span className="codexModelSelectCheck">{selected ? <IconCheckOutline16 /> : null}</span>
   </button>
   // Like DSH's own picker, a row opens its choices in the same menu; Escape goes back.
-  const cell = (target, label, value) => <button
+  const cell = (target, label, value, blocked = false) => <button
     type="button"
     role="menuitem"
     className="codexModelSelectCell"
+    disabled={blocked}
     onClick={() => { if (target === 'model') trace.current?.('model-list'); setQuery(''); setPane(target) }}
   >
     <span className="codexModelSelectCellLabel">{label}</span>
@@ -354,7 +378,7 @@ export function CodexModelSelect({ locked, available, sessionId, sessionPreferen
       {reasoning === undefined ? null : cell('effort', t('effortLabel'), effortLabel)}
       {(speedSupported || ultrafastSupported) && cell('speed', t('speedTitle'), sessionReady ? t(local.speedMode === 'default' ? 'speedFollowDefault' : speedKey) : undefined)}
       {verbositySupported && cell('verbosity', t('verbosityTitle'), verbosityLabel)}
-      {cyberVisible && cell('cyber', t('daybreakTitle'), sessionReady ? cyber.label : undefined)}
+      {cyberVisible && cell('cyber', t('daybreakTitle'), sessionReady ? cyber.label : undefined, cyber.locked)}
     </>
   } else if (pane === 'model') {
     content = <>
@@ -395,7 +419,7 @@ export function CodexModelSelect({ locked, available, sessionId, sessionPreferen
   } else if (pane === 'verbosity') {
     content = verbosityItems.map(item => option({ key: item.id, label: item.label, description: item.description, selected: local.outputVerbosity === item.id, disabled: !sessionWritable, onClick: () => choosePreference(OUTPUT_VERBOSITY_FIELD, item.id) }))
   } else if (pane === 'cyber') {
-    content = cyber.items.map(item => option({ key: item.id, label: item.label, selected: cyber.value === item.id, disabled: !sessionWritable, onClick: () => choosePreference(CYBER_ACCESS_PROGRAM_FIELD, item.id) }))
+    content = cyber.items.map(item => option({ key: item.id, label: item.label, selected: cyber.value === item.id, disabled: !sessionWritable || cyber.locked, onClick: () => choosePreference(CYBER_ACCESS_PROGRAM_FIELD, item.id) }))
   }
 
   const menu = open ? <div
@@ -431,11 +455,11 @@ export function CodexModelSelect({ locked, available, sessionId, sessionPreferen
       ref={triggerRef}
       type="button"
       className="codexModelSelectTrigger"
-      aria-label={fast ? `${modelLabel} · ${t(speedKey)}` : modelLabel}
+      aria-label={triggerLabel}
       aria-haspopup="menu"
       aria-expanded={open}
       aria-controls={open ? `${id}-menu` : undefined}
-      title={fast ? `${modelLabel} · ${t(speedKey)}` : modelLabel}
+      title={triggerLabel}
       disabled={locked}
       onClick={() => {
         if (open) { close(); return }
@@ -444,6 +468,7 @@ export function CodexModelSelect({ locked, available, sessionId, sessionPreferen
       }}
     >
       {fast && (!preferenceSnapshot.speedShortcut || preferenceSnapshot.speedShortcut === 'off' || !speedSupported) && <BoltIcon className="codexModelSelectBolt" aria-hidden="true" />}
+      {cyberActive && daybreakIcon(cyber.effective, t('daybreakTitle') + ' · ' + cyber.label)}
       <span className="codexModelSelectLabel">{modelLabel}</span>
       {effortLabel === undefined ? null : <span className="codexModelSelectEffort">{effortLabel}</span>}
       <IconChevronDownOutline14 className="codexModelSelectChevron" />
