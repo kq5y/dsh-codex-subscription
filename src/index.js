@@ -39,7 +39,7 @@ import { watchImageTool } from './image-tool-registration.js'
 import { CodexLoginCoordinator, createCodexRpcHandler } from './login-coordinator.js'
 import { createOfficialModelCatalog, latestCodexLuna, withModelCatalogReady } from './model-catalog.js'
 import { createCodexNetworkTransport, resolveCodexOAuthProxy } from './oauth-network.js'
-import { createModels, openaiCodexProvider, openaiCodexSubscriptionProvider } from './pi-ai-runtime.js'
+import { createModels, isDshAutoReview, openaiCodexProvider, openaiCodexSubscriptionProvider } from './pi-ai-runtime.js'
 import { createPlanHistoryReader } from './plan-history.js'
 import { registerPluginFailoverWiring } from './plugin-failover-wiring.js'
 import { createPluginPreferencesService } from './plugin-preferences-service.js'
@@ -215,6 +215,7 @@ export function apply(ctx, config = {}) {
   }
   const compaction = createCompactionBridge({ enabled: () => settings.get().compactionMode === 'cloud', accountScope,
     requestScope: options => {
+      if (options.purpose !== undefined || isDshAutoReview(options)) return undefined
       const selected = resolveRequestPreferences(options)?.[CYBER_ACCESS_PROGRAM_FIELD]
       return isExplicitCyberAccessProgram(selected) ? selected : undefined
     },
