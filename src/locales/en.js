@@ -11,6 +11,12 @@ export const connectorAccountEnglish = {
 }
 
 export const en = {
+  "daybreakTitle": "Daybreak",
+  "daybreakDefault": "Default (no override)",
+  "daybreakOff": "Off (standard)",
+  "daybreakBlue": "On (Blue)",
+  "daybreakRed": "On (Red)",
+  "daybreakUnavailable": "Unavailable — choose a supported setting",
   speedFollowDefault: 'Follow default',
   fetchOrderReloadRequired: 'A conflicting or partially completed save left these settings out of sync. Reload and verify them before editing again.',
   fetchOrderHint: 'Try sources in order and stop on success; unlisted sources are never used. Some sources may charge fees. Cancellation or permission denial ends the entire chain.',

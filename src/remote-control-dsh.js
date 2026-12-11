@@ -1,3 +1,4 @@
+import { fromAppServerCyberProgram } from './cyber-access-program.js'
 // Maps DSH sessions onto the Codex app-server vocabulary (thread / turn / item)
 // so the ChatGPT mobile app can list, open, start and continue them. All
 // session work goes through DSH's own session controller, the same service
@@ -81,7 +82,7 @@ const PHONE_RETURN_MS = 120_000
 // How long after it last had a thread open a reconnecting phone is assumed to still want it.
 const ADOPT_WITHIN_MS = 600_000
 
-export function createDshRemoteControl({ controller, agents, permissions = () => undefined, workspaces = () => undefined, attachments = () => undefined, remoteImages = undefined, imagePublishMs = 20000, usage = () => undefined, usageProfile = () => undefined, projections = () => undefined, skills = () => undefined, commands = () => undefined, llm = () => undefined, modelMetadata = () => undefined, historySource = undefined, speed = undefined, trace = () => {}, phoneReturnMs = PHONE_RETURN_MS, userAgent, appServerUserAgent = userAgent, configFile = undefined, voice = undefined }) {
+export function createDshRemoteControl({ controller, agents, permissions = () => undefined, workspaces = () => undefined, attachments = () => undefined, remoteImages = undefined, imagePublishMs = 20000, usage = () => undefined, usageProfile = () => undefined, projections = () => undefined, skills = () => undefined, commands = () => undefined, llm = () => undefined, modelMetadata = () => undefined, historySource = undefined, speed = undefined, cyberAccess = undefined, trace = () => {}, phoneReturnMs = PHONE_RETURN_MS, userAgent, appServerUserAgent = userAgent, configFile = undefined, voice = undefined }) {
   const subscribers = new Map() // threadId -> Set<notify>
   const threadSources = new Map() // threadId -> the source the phone named when it created the thread ("user", "realtime_voice", ...)
   const active = new Map() // threadId -> { turn }
@@ -541,6 +542,16 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
     subscribe(id, notify)
     await applySelection(agent, id, params)
     checkCancelled()
+    // App-server cyberAccessProgram is an explicit turn-only selection.
+    let cyberProgram
+    if (params?.cyberAccessProgram != null) {
+      cyberProgram = fromAppServerCyberProgram(params.cyberAccessProgram)
+      const current = selection(agent)
+      if (!cyberProgram || !cyberAccess?.temporary || current?.provider !== 'openai-codex' ||
+        !modelMetadata(current.provider, current.model)?.cyberAccessPrograms?.includes(cyberProgram)) {
+        throw invalidParams('Cyber access program is unavailable for the selected account and model')
+      }
+    }
     applyPermissions(agent, params)
     // A turn-only tier takes precedence without changing the sticky session preference.
     const turnTier = typeof params?.serviceTierForTurn === 'string' ? params.serviceTierForTurn : undefined
@@ -562,6 +573,12 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
       checkCancelled()
       const mode = modeOfTier(turnTier)
       if (mode !== undefined) running.releaseSpeed = speed?.temporary?.(mode, agent.session)
+      if (cyberProgram !== undefined) {
+        const releaseCyber = cyberAccess.temporary(cyberProgram, agent.session)
+        const releaseSpeed = running.releaseSpeed
+        // Use the existing turn-override cleanup on completion, rejection and cancellation.
+        running.releaseSpeed = () => { try { releaseSpeed?.() } finally { releaseCyber() } }
+      }
       checkCancelled()
       launch.submitted = true
       const signal = AbortSignal.any([running.abort.signal, AbortSignal.timeout(30_000)])

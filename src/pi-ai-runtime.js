@@ -1,3 +1,4 @@
+import { CYBER_ACCESS_PROGRAM_FIELD, isExplicitCyberAccessProgram, withCyberAccessProgram } from './cyber-access-program.js'
 // Keep every dependency on pi-ai's Codex-specific public surface in one place.
 // Supported peer cohorts are audited here so upstream updates do not silently
 // change authentication, replay or cache semantics.
@@ -166,7 +167,7 @@ export function openaiCodexSubscriptionProvider({
   })
   const modelMetadata = model => catalog?.metadata?.(model?.id)
   const supportsVerbosity = model => modelMetadata(model)?.supportVerbosity ?? model?.id !== 'gpt-5.3-codex-spark'
-  const withPreferences = (model, options = {}, instructions = '') => {
+  const withPreferences = (model, options = {}, instructions = '', cyberAccessProgram) => {
     const metadata = modelMetadata(model)
     const preferences = resolveConversationPreferences?.(options)
     const requestedVerbosity = preferences?.outputVerbosity ?? resolveOutputVerbosity(options)
@@ -209,7 +210,12 @@ export function openaiCodexSubscriptionProvider({
           ...(textVerbosity === undefined ? {} : { text: { ...(detailed.text ?? {}), verbosity: textVerbosity } }),
           ...(serviceTier === undefined ? {} : { service_tier: serviceTier }),
         }
-        const reasoned = reasoning?.preparePayload(finalPayload, requestModel) ?? finalPayload
+        // Revalidate against the actual OAuth credential at send time, not a
+        // saved UI selection or an earlier account's catalog. Never rewrite model.
+        const authorized = cyberAccessProgram === undefined ? finalPayload : withCyberAccessProgram(
+          finalPayload, cyberAccessProgram,
+          await catalog?.requestCyberAccessPrograms?.(model?.id, options.apiKey, options.signal), model?.id)
+        const reasoned = reasoning?.preparePayload(authorized, requestModel) ?? authorized
         return ultra?.preparePayload(reasoned) ?? reasoned
       },
     }
@@ -343,8 +349,9 @@ export function openaiCodexSubscriptionProvider({
         await onRequestAccount?.({ sessionId: options?.sessionId, apiKey: options?.apiKey })
       }
       const overrides = direct ? undefined : compaction?.networkOptions(undefined)
-      request = await (direct ? undefined : connection?.prepare({ ...options, signal }, { model: source?.model, allowWebSocket: overrides?.websocket !== false })) ?? { options }
-      const next = { ...(direct ? { ...request.options, transport: 'sse' } : compaction?.requestOptions(request.options) ?? request.options), signal }
+      request = await (direct ? undefined : connection?.prepare({ ...options, signal }, { model: source?.model, allowWebSocket: overrides?.websocket !== false && source?.cyberAccessProgram === undefined })) ?? { options }
+      const next = { ...(direct ? { ...request.options, transport: 'sse' } : compaction?.requestOptions(request.options) ?? request.options),
+        ...(source?.cyberAccessProgram === undefined ? {} : { transport: 'sse' }), signal }
       attempt.configure({ preference: request.diagnostic?.preference ?? request.options?.transport ?? 'auto', requestedTransport: next.transport ?? 'auto', model: source?.model?.id,
         selectionReason: request.diagnostic?.selectionReason })
       effectiveSource = { ...source, options: next }
@@ -440,11 +447,14 @@ export function openaiCodexSubscriptionProvider({
     // Older DSH/pi-ai combinations drop the auxiliary purpose before dispatching the provider.
     const purpose = options?.purpose ?? retryBridge.currentPurpose()
     const instructions = !reviewRequest && purpose === undefined ? resolveCustomInstructions()?.trim() : ''
-    const source = { method, model, context, options, purpose }
+    // Auxiliary calls and approval review are not the user's foreground turn.
+    const selectedProgram = !reviewRequest && purpose === undefined ? resolveConversationPreferences?.(options)?.[CYBER_ACCESS_PROGRAM_FIELD] : undefined
+    const cyberAccessProgram = isExplicitCyberAccessProgram(selectedProgram) ? selectedProgram : undefined
+    const source = { method, model, context, options, purpose, cyberAccessProgram }
     // DSH reserves output locally. Its replay bridge owns mid-turn effort changes.
     const subscriptionModel = { ...model, compat: { ...model.compat, supportsMaxOutputTokens: false, supportsMidConvoEffort: false } }
     const create = () => route === undefined
-      ? networkIterable(prepared => provider[method](subscriptionModel, context, prepared), withPreferences(model, options, instructions), reviewRequest, source)
+      ? networkIterable(prepared => provider[method](subscriptionModel, context, prepared), withPreferences(model, options, instructions, cyberAccessProgram), reviewRequest, source)
       : networkIterable(prepared => provider[method](subscriptionModel, context, prepared), withReview(route, options), true, source)
     return reviewRequest ? reviewIterable(create) : create()
   }

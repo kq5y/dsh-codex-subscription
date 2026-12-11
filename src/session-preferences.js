@@ -1,3 +1,4 @@
+import { CYBER_ACCESS_PROGRAM_FIELD, isExplicitCyberAccessProgram } from './cyber-access-program.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -7,6 +8,8 @@ const standard = Object.freeze({ speedMode: 'standard', outputVerbosity: 'defaul
 const choices = value => Object.freeze({
   speedMode: normalizeSessionSpeedMode(value?.speedMode),
   outputVerbosity: normalizeOutputVerbosity(value?.outputVerbosity),
+  // Missing means no override, including all sidecars written by older versions.
+  ...(isExplicitCyberAccessProgram(value?.[CYBER_ACCESS_PROGRAM_FIELD]) ? { [CYBER_ACCESS_PROGRAM_FIELD]: value[CYBER_ACCESS_PROGRAM_FIELD] } : {}),
 })
 const headerOf = session => session.header ?? session.meta
 
@@ -17,7 +20,8 @@ function read(file) {
   catch (error) { if (error.code === 'ENOENT') return undefined; throw error }
   const value = JSON.parse(text)
   const normalized = choices(value)
-  if (value?.version !== 1 || normalized.speedMode !== value.speedMode || normalized.outputVerbosity !== value.outputVerbosity) {
+  if (value?.version !== 1 || normalized.speedMode !== value.speedMode || normalized.outputVerbosity !== value.outputVerbosity ||
+    normalized[CYBER_ACCESS_PROGRAM_FIELD] !== value[CYBER_ACCESS_PROGRAM_FIELD]) {
     throw new Error('Invalid Codex session preferences on disk')
   }
   return normalized
@@ -52,6 +56,7 @@ export function createSessionPreferences({ directory, defaults, parentSpeed = ()
   const legacyFile = directory && join(directory, 'legacy-defaults.json')
   const live = new Map()
   const overrides = new Map()
+  const cyberOverrides = new Map()
   let legacy
   const legacyDefaults = () => legacy ??= read(legacyFile) ?? publish(legacyFile, startup, { create: true })
   const fileOf = session => directory && join(directory, 'sessions',
@@ -79,12 +84,14 @@ export function createSessionPreferences({ directory, defaults, parentSpeed = ()
       }
       live.set(session.id, { value })
     },
-    disposed(session) { live.delete(session.id); overrides.delete(session.id) },
+    disposed(session) { live.delete(session.id); overrides.delete(session.id); cyberOverrides.delete(session.id) },
     current,
     forRequest(session) {
       const value = current(session)
       const override = overrides.get(session.id)
-      return { ...value, speedMode: override?.mode ?? resolveSessionSpeedMode(value.speedMode, defaults()?.speedMode) }
+      const cyber = cyberOverrides.get(session.id)
+      return { ...value, speedMode: override?.mode ?? resolveSessionSpeedMode(value.speedMode, defaults()?.speedMode),
+        ...(cyber === undefined ? {} : { [CYBER_ACCESS_PROGRAM_FIELD]: cyber.program }) }
     },
     update(session, patch) {
       if (!directory) throw new Error('Codex session preference storage is unavailable')
@@ -92,6 +99,14 @@ export function createSessionPreferences({ directory, defaults, parentSpeed = ()
       const value = publish(file, choices({ ...current(session), ...patch }))
       if (live.has(session.id)) live.set(session.id, { value })
       return value
+    },
+    // Phone turn overrides are transient and never write the session sidecar.
+    temporaryCyber(program, session) {
+      if (!isExplicitCyberAccessProgram(program)) throw new Error('Invalid Cyber access program')
+      const id = session.id
+      const entry = { program }
+      cyberOverrides.set(id, entry)
+      return () => { if (cyberOverrides.get(id) === entry) cyberOverrides.delete(id) }
     },
     temporary(mode, session) {
       const id = session.id

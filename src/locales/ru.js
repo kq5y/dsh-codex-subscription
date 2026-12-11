@@ -1,6 +1,12 @@
 // DSH locale dictionary. Keep keys and placeholders aligned with client-locales.js.
 
 export default {
+  "daybreakTitle": "Daybreak",
+  "daybreakDefault": "По умолчанию (без переопределения)",
+  "daybreakOff": "Выкл. (стандарт)",
+  "daybreakBlue": "Вкл. (Blue)",
+  "daybreakRed": "Вкл. (Red)",
+  "daybreakUnavailable": "Недоступно — выберите поддерживаемую настройку",
   "speedFollowDefault": "Как по умолчанию",
   "fetchOrderReloadRequired": "Возник конфликт сохранения или неполное восстановление. Показанные настройки могут отличаться от фактических. Обновите и проверьте их перед редактированием.",
   "fetchOrderHint": "Источники проверяются по порядку до первого успеха; неуказанные не используются. Некоторые могут быть платными. Отмена или отказ в разрешении завершает всю цепочку.",

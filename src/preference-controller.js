@@ -67,6 +67,7 @@ export function createPreferenceController(rpc) {
   let verbosityModels = []
   let fastModels
   let ultrafastModels = []
+  let cyberAccessModels = []
   let ultraModels = []
   let catalogStatus
   let modelsLoading = false
@@ -150,6 +151,7 @@ export function createPreferenceController(rpc) {
       verbosityModels,
       fastModels,
       ultrafastModels,
+      cyberAccessModels,
       ultraModels,
       catalogStatus,
       modelsLoading,
@@ -187,6 +189,7 @@ export function createPreferenceController(rpc) {
       verbosityModels = Array.isArray(value?.verbosityModels) ? value.verbosityModels : []
       fastModels = Array.isArray(value?.fastModels) ? value.fastModels : undefined
       ultrafastModels = Array.isArray(value?.ultrafastModels) ? value.ultrafastModels : []
+      cyberAccessModels = Array.isArray(value?.cyberAccessModels) ? value.cyberAccessModels : []
       ultraModels = Array.isArray(value?.ultraModels) ? value.ultraModels : []
       catalogStatus = value?.catalogStatus
     }
@@ -267,6 +270,9 @@ export function createPreferenceController(rpc) {
     if (disposed) return false
     const current = ++modelRefreshGeneration
     modelRefreshStarted = true
+    // Unlike speed tiers, access-program metadata must not survive a failed
+    // account refresh as an apparently available choice.
+    cyberAccessModels = []
     modelError = false
     modelsLoading = true
     publish()
@@ -280,6 +286,7 @@ export function createPreferenceController(rpc) {
       const nextVerbosityModels = Array.isArray(value?.verbosityModels) ? value.verbosityModels : []
       const nextFastModels = Array.isArray(value?.fastModels) ? value.fastModels : undefined
       const nextUltrafastModels = Array.isArray(value?.ultrafastModels) ? value.ultrafastModels : []
+      const nextCyberAccessModels = Array.isArray(value?.cyberAccessModels) ? value.cyberAccessModels : []
       const nextUltraModels = Array.isArray(value?.ultraModels) ? value.ultraModels : []
       catalogStatus = value?.catalogStatus
       const changed = !sameModels(contextModels, nextContextModels)
@@ -288,6 +295,7 @@ export function createPreferenceController(rpc) {
         || !sameModels(verbosityModels, nextVerbosityModels)
         || JSON.stringify(fastModels) !== JSON.stringify(nextFastModels)
         || JSON.stringify(ultrafastModels) !== JSON.stringify(nextUltrafastModels)
+        || !sameModels(cyberAccessModels, nextCyberAccessModels)
         || JSON.stringify(ultraModels) !== JSON.stringify(nextUltraModels)
       if (changed) {
         contextModels = nextContextModels
@@ -296,6 +304,7 @@ export function createPreferenceController(rpc) {
         verbosityModels = nextVerbosityModels
         fastModels = nextFastModels
         ultrafastModels = nextUltrafastModels
+        cyberAccessModels = nextCyberAccessModels
         ultraModels = nextUltraModels
         publish()
       }

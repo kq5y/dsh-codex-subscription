@@ -1,3 +1,4 @@
+import { parseCyberAccessPrograms } from './cyber-access-program.js'
 import { readSubscriptionCredentials } from './subscription-credentials.js'
 import { loadModelCatalogCache, saveModelCatalogCache } from './model-catalog-cache.js'
 import { PACKAGE_VERSION, USER_AGENT } from './version.js'
@@ -123,7 +124,9 @@ function visibleModel(value, displayNames, now) {
   const retirement = retirementNotice(value, now, displayNames.get(upgradeTo))
   const notice = retirement?.text
   const description = nonEmpty(value.description)
+  const cyberAccessPrograms = parseCyberAccessPrograms(value.available_access_programs)
   return {
+    ...(cyberAccessPrograms === undefined ? {} : { cyberAccessPrograms }),
     ...(Object.keys(unsupported).length ? { unsupported } : {}),
     id,
     // The host's model menu only renders names for plugin models, so the date has
@@ -398,6 +401,16 @@ export function createOfficialModelCatalog(options = {}) {
   return Object.freeze({
     initialize, refresh,
     getModels: () => models ?? [], metadata: id => metadata.get(id),
+    // Match the actual request token to the same active OAuth account whose
+    // catalog was loaded. A concurrent sign-in/switch must not reuse its grants.
+    async requestCyberAccessPrograms(id, apiKey, signal) {
+      if (typeof apiKey !== 'string' || !apiKey) return undefined
+      const credential = await options.readCredential?.({ signal })
+      signal?.throwIfAborted()
+      if (credential?.type !== 'oauth' || credential.access !== apiKey ||
+        !accountId || credential.accountId !== accountId) return undefined
+      return metadata.get(id)?.cyberAccessPrograms
+    },
     reviewModel: id => officialReviewModel(rawCatalog, id), revision: () => revision,
     capabilityGaps: () => [...metadata.values()].filter(model => model.unsupported && /^[a-z][a-z0-9._-]{0,79}$/u.test(model.id)).slice(0, 20).map(model => ({ model: model.id, ...structuredClone(model.unsupported) })),
     status: () => ({ source, refresh: refreshStatus }),

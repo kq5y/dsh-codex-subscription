@@ -1,3 +1,4 @@
+import { CYBER_ACCESS_PROGRAM_FIELD, isExplicitCyberAccessProgram } from './cyber-access-program.js'
 import { createRequire } from 'node:module'
 import { hostname } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
@@ -212,7 +213,12 @@ export function apply(ctx, config = {}) {
     const credential = await store.read(PROVIDER)
     return credential?.type === 'oauth' ? credential.accountId : undefined
   }
-  const compaction = createCompactionBridge({ enabled: () => settings.get().compactionMode === 'cloud', accountScope })
+  const compaction = createCompactionBridge({ enabled: () => settings.get().compactionMode === 'cloud', accountScope,
+    requestScope: options => {
+      const selected = resolveRequestPreferences(options)?.[CYBER_ACCESS_PROGRAM_FIELD]
+      return isExplicitCyberAccessProgram(selected) ? selected : undefined
+    },
+  })
   const reasoning = createReasoningBridge({
     enabled: () => normalizeReasoningCache(settings.get().reasoningCache) === 'on',
     supportsModel: id => modelCatalog.metadata(id)?.supportsReasoningEffortUpdates === true,
@@ -582,6 +588,7 @@ export function apply(ctx, config = {}) {
       set: (mode, session) => sessionPrefs.update(session, { [SPEED_MODE_FIELD]: mode }),
       temporary: sessionPrefs.temporary,
     },
+    cyberAccess: { temporary: sessionPrefs.temporaryCyber },
     trace: entry => { try { remoteControl.host.note(entry) } catch { /* diagnostics only */ } },
     userAgent: USER_AGENT,
     configFile: dshHomePath('state', 'codex-subscription', 'remote-config.json'),

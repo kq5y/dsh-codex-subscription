@@ -9,14 +9,15 @@ const historyHash = messages => hash(messages.map(({ source, ...message }) => ({
 const MAX_BYTES = 2 * 1024 * 1024
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
-export function createCompactionBridge({ enabled = () => false, threshold, accountScope, diagnostic = () => {}, now = Date.now }) {
+export function createCompactionBridge({ enabled = () => false, threshold, accountScope, requestScope = () => undefined, diagnostic = () => {}, now = Date.now }) {
  const scope = new AsyncLocalStorage()
  const stats = { requests: 0, checkpointsReceived: 0, checkpointsSaved: 0, checkpointsReused: 0 }
  const wrapStream = (factory, options, modelInfo) => (async function* () {
   if (!enabled() || options.provider !== 'openai-codex') { yield* factory(options); return }
   const identity = await accountScope(options)
   if (!identity) throw new Error('Compaction requires a stable account identity')
-  const state = { identity: hash([identity, options.model]), original: options.messages, blocks: [], suffix: undefined, completed: false,
+  const program = requestScope(options)
+  const state = { identity: hash([identity, options.model, ...(program === undefined ? [] : [program])]), original: options.messages, blocks: [], suffix: undefined, completed: false,
    outputReserve: options.maxTokens ?? modelInfo?.defaultMaxTokens }
   let messages = options.messages
   for (let i = messages.length - 1; i >= 0; i--) {
