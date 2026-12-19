@@ -1,3 +1,4 @@
+import { fedrampHeaders } from './account-vault.js'
 import { readSubscriptionCredentials } from './subscription-credentials.js'
 import { USER_AGENT } from './version.js'
 import { authFailureMessage, ACCESS_DENIED } from './http-failure.js'
@@ -30,15 +31,28 @@ export function parsePlanHistory(value) {
     const startsAt = timestamp(raw.starts_at), endsAt = timestamp(raw.ends_at)
     if (startsAt === undefined || endsAt === undefined || endsAt <= startsAt) continue
     const breakdowns = {}
+    const totals = new Map()
     for (const group of Array.isArray(raw.breakdowns) ? raw.breakdowns : []) {
       if (!record(group) || !DIMENSIONS.includes(group.dimension) || !Array.isArray(group.rows)) continue
-      const rows = group.rows
-        .map(row => ({ key: text(row?.key, 96), percent: percent(row?.basis_points) }))
-        .filter(row => row.key !== undefined && row.percent !== undefined && row.percent > 0)
-        .slice(0, MAX_ROWS)
-      if (rows.length > 0) breakdowns[group.dimension] = rows
+      const keys = totals.get(group.dimension) ?? new Map()
+      for (const row of group.rows) {
+        const key = text(row?.key, 96), n = percent(row?.basis_points)
+        if (!key || !(n > 0)) continue
+        const total = (keys.get(key) ?? 0) + n
+        if (Number.isFinite(total)) keys.set(key, total)
+      }
+      if (keys.size) totals.set(group.dimension, keys)
+    }
+    for (const [dimension, keys] of totals) {
+      const rows = Array.from(keys, ([key, percent]) => ({ key, percent })).sort((a,b) => b.percent - a.percent)
+      if (rows.length > MAX_ROWS) {
+        const rest = rows.splice(MAX_ROWS - 1)
+        rows.push({ key: 'other', percent: rest.reduce((sum, r) => sum + r.percent, 0), folded: rest.length })
+      }
+      breakdowns[dimension] = rows
     }
     periods.push({
+      ...(text(raw.id, 96) === undefined ? {} : { id: raw.id }),
       startsAt, endsAt,
       ...(Number.isInteger(raw.window_minutes) && raw.window_minutes > 0 ? { windowMinutes: raw.window_minutes } : {}),
       ...(text(raw.plan_type, 32) === undefined ? {} : { planType: raw.plan_type }),
@@ -69,7 +83,7 @@ export function createReportReader({ url, parse, label, getAuth, readCredential,
     const timeout = AbortSignal.timeout(TIMEOUT_MS)
     const response = await fetchReport(url, {
       method: 'GET', redirect: 'error',
-      headers: { authorization: `Bearer ${access}`, 'chatgpt-account-id': accountId, accept: 'application/json', 'cache-control': 'no-store', 'user-agent': USER_AGENT },
+      headers: { authorization: `Bearer ${access}`, 'chatgpt-account-id': accountId, ...fedrampHeaders(access), accept: 'application/json', 'cache-control': 'no-store', 'user-agent': USER_AGENT },
       signal: signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
     })
     if (response.status === 404) return { available: false, fetchedAt: now() }

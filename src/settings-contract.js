@@ -47,7 +47,7 @@ export const DEFAULT_OUTPUT_VERBOSITY = OUTPUT_VERBOSITY_DEFAULT
 // here because this host creates that call itself ('auto' = the voice model's default / the language the user speaks).
 export const VOICE_CALL_FIELD = 'voiceCall'
 export const VOICE_VOICE_FIELD = 'voiceVoice'
-export const VOICE_VOICES = Object.freeze(['cove', 'juniper', 'maple', 'spruce', 'ember', 'vale', 'breeze', 'arbor', 'sol', 'aube', 'bubbie', 'haetsal', 'hanul', 'himari', 'leher', 'miko', 'neer', 'porto', 'rindo', 'rio', 'rivage', 'selva', 'sonna', 'tinta', 'viola'])
+export const VOICE_VOICES = Object.freeze(['cove', 'juniper', 'maple', 'spruce', 'ember', 'vale', 'breeze', 'arbor', 'sol', 'marin', 'aube', 'bubbie', 'haetsal', 'hanul', 'himari', 'leher', 'miko', 'neer', 'porto', 'rindo', 'rio', 'rivage', 'selva', 'sonna', 'tinta', 'viola'])
 export const VOICE_LANGUAGE_FIELD = 'voiceLanguage'
 export const VOICE_LANGUAGES = Object.freeze(['auto', 'zh', 'en', 'ja', 'ko', 'es', 'fr', 'de', 'pt', 'ru'])
 export const normalizeVoiceCall = value => value === 'on' ? 'on' : 'off'
@@ -99,8 +99,17 @@ export const CUSTOM_CONTEXT_MODEL_CAPS = Object.freeze({
   'gpt-5.5': 272_000,
   'gpt-5.6': 872_000,
   // Codex's audited override limit, not the API model's total context window.
-  // https://github.com/openai/codex/blob/6af345407d9c2a568da9d01b6c4b81a9e61495c0/codex-rs/models-manager/models.json#L33-L34
+  // https://github.com/openai/codex/blob/main/codex-rs/models-manager/models.json
   'gpt-6-astra': 872_000,
+})
+export const AUDITED_CODEX_CONTEXT_CAPS = Object.freeze({
+  'gpt-6-sol': 872_000,
+  'gpt-6-luna': 872_000,
+  'gpt-6.1-sol': 872_000,
+  'gpt-6.1-terra': 872_000,
+  'gpt-6.2-astra': 872_000,
+  'gpt-6.2-sol': 872_000,
+  'gpt-6.3-astra': 872_000,
 })
 export const CUSTOM_CONTEXT_MODEL_DEFAULTS = Object.freeze({
   'gpt-5.4': 272_000,
@@ -137,6 +146,15 @@ export const normalizeConnectorMode = value => CONNECTOR_MODES.includes(value) ?
 export const normalizeInputImageDetail = value => INPUT_IMAGE_DETAILS.includes(value)
   ? value
   : DEFAULT_INPUT_IMAGE_DETAIL
+
+// Official Codex image_preparation.rs rejects detail='low' on Responses-Lite models
+// and allows detail='original' only when supports_image_detail_original is enabled.
+export function effectiveInputImageDetail(value, metadata) {
+  const detail = normalizeInputImageDetail(value)
+  if (detail === 'low' && metadata?.useResponsesLite === true) return 'auto'
+  if (detail === 'original' && metadata?.supportsImageDetailOriginal === false) return 'high'
+  return detail
+}
 
 export const normalizeStreamIdleTimeoutMinutes = value => STREAM_IDLE_TIMEOUT_MINUTES.includes(value)
   ? value
@@ -177,7 +195,8 @@ export const customContextModelKey = modelId => modelId?.startsWith('gpt-5.6-') 
 
 export function modelContextMaximum(model) {
   const explicit = Number.isSafeInteger(model?.maxContextWindow) && model.maxContextWindow > 0 ? model.maxContextWindow : undefined
-  const fallback = CUSTOM_CONTEXT_MODEL_CAPS[customContextModelKey(model?.id)] ?? model?.contextWindow
+  const key = customContextModelKey(model?.id)
+  const fallback = CUSTOM_CONTEXT_MODEL_CAPS[key] ?? AUDITED_CODEX_CONTEXT_CAPS[key] ?? model?.contextWindow
   return Math.min(MAX_CONTEXT_BUDGET, explicit ?? fallback ?? DEFAULT_CUSTOM_CONTEXT_WINDOW)
 }
 
@@ -221,6 +240,8 @@ export const normalizeQuickQuotaMode = (value, legacyVisible = false) => (
       : DEFAULT_QUICK_QUOTA_MODE
 )
 
+export const isAstraModel = modelId => typeof modelId === 'string' && /^gpt-6(?:\.\d+)*-astra$/u.test(modelId)
+
 export const supportsCodexFastMode = modelId => typeof modelId === 'string' && (
-  /^gpt-5\.(?:5|6)(?:$|-)/u.test(modelId) || modelId === 'gpt-5.4' || modelId === 'gpt-6-astra'
+  /^gpt-5\.(?:5|6)(?:$|-)/u.test(modelId) || modelId === 'gpt-5.4' || /^gpt-6(?:$|[.-])/u.test(modelId)
 )

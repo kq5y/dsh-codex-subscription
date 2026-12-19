@@ -25,6 +25,14 @@ Entre com o ChatGPT Plus / Pro para usar GPT-6 e outros modelos Codex, a cota, a
 > [!NOTE]
 > **Frequência de manutenção**: Como o mantenedor tem usado menos GPT / Codex no dia a dia, a manutenção rotineira e novos recursos serão menos frequentes (correções críticas e de compatibilidade continuam conforme necessário). Pull requests são bem-vindos.
 
+## Novidades · v3.5.0
+
+- Defina o nível de raciocínio padrão de cada modelo e escolha os níveis visíveis na caixa de mensagem. Marque várias opções e pressione Esc para sair. A seleção manual da conversa tem prioridade.
+- Confira a conexão, a espera por cota, as subtarefas e a compactação na nuvem ao lado da caixa de mensagem. Organize as referências em Mais no visualizador de imagens. Use Shift para alinhar objetos na tela de desenho ou retome uma versão anterior.
+- O Skydive para Windows vem desativado. Verifique o estado primeiro. Enviar tarefas e capturar uma janela exigem permissão explícita. As tarefas podem controlar toda a área de trabalho e consumir a cota do ChatGPT.
+
+[Histórico de alterações](CHANGELOG.md#v350-pt) · [GitHub Release](https://github.com/WSL043/dsh-codex-subscription/releases/tag/v3.5.0)
+
 <a id="highlights"></a>
 
 ## Destaques
@@ -35,7 +43,7 @@ Entre com o ChatGPT Plus / Pro para usar GPT-6 e outros modelos Codex, a cota, a
 | **Gerenciar contas e cota** | Alterne entre contas, consulte a cota de períodos curtos e semanal, os créditos e as redefinições; veja o histórico de uso e alertas opcionais de cota no campo de mensagem. |
 | **Criar e editar imagens** | Gere imagens, marque regiões para edição ou desenhe manualmente e com o agente em um quadro de esboço editável. [Exemplos →](#images-and-sketching) |
 | **Continuar pelo celular** | Emparelhe o aplicativo móvel do ChatGPT para controlar o DSH deste computador. Os modelos DeepSeek e outros modelos do DSH também funcionam. [Beta, desativado por padrão →](#phone-remote-control-beta) |
-| **Usar aplicativos conectados** | Permita que os modelos do DSH usem aplicativos conectados no ChatGPT, incluindo GitHub, Gmail, Drive e Calendar; a aprovação de escrita segue as permissões da sessão do DSH. |
+| **Usar aplicativos conectados** | Permita que os modelos do DSH usem aplicativos conectados no ChatGPT, incluindo GitHub, Gmail, Drive e Calendar (desativado por padrão, com conta fixada opcional; a aprovação de escrita segue o modo escolhido e as permissões atuais da sessão do DSH). |
 
 Os modelos e a cota dependem do que sua conta disponibiliza. [Lista completa de recursos →](#all-features)
 
@@ -68,7 +76,7 @@ Consulte o [guia oficial do DSH](https://github.com/deepseek-ai/deepseek-harness
 2. Cole o nome deste pacote, com a versão, no campo **Nome ou endereço do pacote**:
 
    ```text
-   dsh-codex-subscription@3.2.39
+   dsh-codex-subscription@3.5.0
    ```
 
 3. Clique em **Instalar** e aguarde a conclusão. Siga as instruções da página; salve seu trabalho antes de reiniciar, se solicitado.
@@ -85,7 +93,7 @@ Por que a versão está incluída: a página de plugins do DSH só instala vers�
 <summary>Instalação pelo terminal (com um comando dsh existente)</summary>
 
 ```sh
-dsh plugin --profile web add dsh-codex-subscription@3.2.39
+dsh plugin --profile web add dsh-codex-subscription@3.5.0
 ```
 
 Siga as instruções para reiniciar e entre em **Configurações → Codex**. Tanto a página Plugins quanto o terminal usam o gerenciamento de instalações do DSH.
@@ -98,7 +106,7 @@ Siga as instruções para reiniciar e entre em **Configurações → Codex**. Ta
 Depois de entrar e selecionar um modelo Codex na versão Web, instale o mesmo plugin no perfil Headless:
 
 ```sh
-dsh plugin --profile headless add dsh-codex-subscription@3.2.39
+dsh plugin --profile headless add dsh-codex-subscription@3.5.0
 dsh --profile headless "Reply with only the word: ok"
 ```
 
@@ -134,12 +142,12 @@ Depois do login, defina o modelo e o nível de raciocínio padrão em **Configur
 | Aba das configurações | O que ela controla |
 | --- | --- |
 | **Início** | Login e contas, controle individual para cada recurso, cota da assinatura, exibição da cota e alertas |
-| **Modelos** | Modelo padrão, nível de raciocínio padrão e lista de modelos, estilo das respostas; o grupo avançado recolhido contém tamanho do contexto, novas tentativas, modo de conexão, compactação na nuvem e modelo de revisão |
-| **Web e ferramentas** | Controle geral para outros modelos, fonte de pesquisa, conectores do ChatGPT, subtarefas independentes oficiais do Codex |
+| **Modelos** | Modelo padrão, nível de raciocínio padrão e lista de modelos, estilo das respostas, instruções personalizadas e resumo do raciocínio; o grupo avançado recolhido contém tamanho do contexto, novas tentativas, modo de conexão, compactação na nuvem e modelo de revisão |
+| **Web e ferramentas** | Controle geral para outros modelos, fonte de pesquisa, leitura ordenada de páginas da web, conectores do ChatGPT, Skydive no Mac e Windows e subtarefas independentes oficiais do Codex |
 | **Criar** | Geração de imagens, edição, @image no campo de mensagem, visualizador de imagens, quadro de esboço e desenho pelo agente |
 | **Celular e mais** | Controle remoto pelo celular, chamadas de voz experimentais, cache local, diagnósticos de suporte |
 
-A conversa por voz vem desativada por padrão. Ative-a em **Celular e mais** e, em seguida, inicie uma chamada pelo campo de mensagem. Se uma janela nativa, inclusive no Linux, não oferecer suporte a WebRTC, o DSH oferecerá a opção de continuar a mesma conversa em um navegador. As amostras de voz continuam disponíveis, e sua assinatura existente é usada sem uma chave de API.
+A conversa por voz vem desativada por padrão. Ative-a em **Celular e mais** e, em seguida, inicie uma chamada pelo campo de mensagem (com encerramento natural por voz). No Linux, instalar as dependências GStreamer WebRTC e PulseAudio/PipeWire habilita chamadas diretas na janela nativa da área de trabalho; se uma janela nativa não oferecer suporte a WebRTC, o DSH oferecerá a opção de continuar a mesma conversa em um navegador. As amostras de voz continuam disponíveis, e sua assinatura existente é usada sem uma chave de API.
 
 **Contexto adaptado ao modelo** segue o diretório de modelos da sua conta; atualizar preserva o rascunho não salvo. As configurações mostram a janela bruta; os limites de conversa reservam uma margem usando a porcentagem oficial (5% quando não especificada), e então o DSH gerencia as reservas de saída e a compactação. Não é necessário fazer subtrações manualmente. Os grupos de cota usam os valores fornecidos pelo backend, incluindo categorias separadas, como Spark.
 
@@ -167,6 +175,12 @@ O quadro oferece camadas, curvas nativas, pincéis, gradientes, desfoque, modos 
 Os agentes desenharam estes exemplos no quadro de esboço usando traços nativos editáveis, sem chamar a geração de imagens. Os três usaram a mesma referência e a mesma configuração básica das ferramentas de desenho. Estas são execuções individuais com diferentes níveis de esforço e durações.
 
 <p align="center"><b>Imagem de referência</b><br><img src="docs/assets/sketch-niang-reference.webp" width="320" alt="Imagem de referência original da garota-baleia"></p>
+
+<table>
+<tr><th width="50%">GPT-6.3-Astra</th><th width="50%">DeepSeek-V4.1-Flash-1214</th></tr>
+<tr><td><img src="docs/assets/sketch-niang-astra-6-3.png" width="320" alt="Desenho da garota-baleia feito por GPT-6.3-Astra no quadro de esboços"></td><td><img src="docs/assets/sketch-niang-deepseek-v4-1-flash-1214.png" width="320" alt="Desenho da garota-baleia feito por DeepSeek-V4.1-Flash-1214 no quadro de esboços"></td></tr>
+<tr><td>Médio · 14 min 1 s<br>497 traços</td><td>Alto · 23 min 21 s<br>1.044 traços</td></tr>
+</table>
 
 <table>
 <tr><th width="33%">GPT-6-Astra</th><th width="33%">GPT-6.1-Sol</th><th width="33%">DeepSeek Flash</th></tr>
@@ -216,24 +230,30 @@ O acesso a modelos e a cota dependem da sua conta.
 
 Escolha o modelo conforme a tarefa, o raciocínio conforme a análise necessária e a velocidade conforme os modos disponíveis. O nível de detalhe orienta a resposta. Em **Web e ferramentas**, use a pesquisa para encontrar páginas e a leitura para abrir uma URL conhecida.
 
+Alterações de velocidade e detalhamento no campo de entrada ou no menu de modelos são salvas apenas nessa conversa. As configurações do plugin definem os padrões para novas conversas; conversas existentes mantêm seus valores, a menos que você escolha **Seguir padrão**. Um subagente de assinatura do Codex herda a velocidade efetiva da conversa principal ou volta para Padrão se o modelo secundário não oferecer suporte a esse nível.
+
+A troca automática de conta vem **desativada por padrão**. Com várias contas do ChatGPT salvas, ative **Trocar de conta em caso de falha** para se recuperar após o esgotamento da cota ou erros repetidos de capacidade. Isso muda a conta ativa para solicitações futuras enquanto as solicitações em andamento terminam, com até três novas tentativas de recuperação por etapa (no máximo uma na mesma conta).
+
 | Recurso | O que você pode fazer | Disponibilidade / configuração |
 | --- | --- | --- |
 | **Login da assinatura** | Entre no ChatGPT e use os modelos da assinatura Codex sem uma chave de API | O chat normal não precisa do Codex CLI |
 | **Sincronização do catálogo de modelos** | Lê os modelos e níveis de raciocínio disponíveis na sua conta, com atualização manual; o último catálogo sincronizado com sucesso é armazenado localmente por conta e permanece disponível durante a atualização em segundo plano após a reinicialização, por 24 horas; modelos marcados para descontinuação exibem a data ao lado do nome, sem alterar automaticamente sua seleção | Novos modelos aparecem quando são disponibilizados para sua conta; o catálogo da conta é a única fonte, portanto nenhum modelo é exibido quando você está desconectado ou quando não há leitura remota nem cache válido |
 | **Lista de modelos** | Exibe ou oculta modelos individuais no seletor do campo de mensagem, na página Modelos; o seletor mantém os rótulos de modelo próprios do DSH (como o selo de modelo novo) | Apenas exibição; os modelos selecionados e as solicitações continuam funcionando |
-| **Menu de modelos do campo de entrada** | Adiciona opções de velocidade e detalhamento pelas extensões do DSH e cede o espaço se houver conflito com outro seletor. | Configure em Modelos. A preferência salva é mantida. |
-| **Previsão de entrada (Beta)** | Após uma resposta concluída, o campo vazio pode sugerir a próxima mensagem. Tab a insere em um rascunho editável. | Desativada por padrão em Modelos. Requer um modelo Codex compatível e acesso ao recurso. As solicitações podem consumir cota. |
+| **Menu de modelos do campo de entrada** | Adiciona opções de velocidade e detalhamento pelos slots nativos de extensão do menu do DSH (o antigo seletor de substituição completa foi aposentado) sem conflitos com outras extensões. | Configure em Modelos. A preferência salva é mantida. |
+| **Previsão de entrada (Beta)** | Após uma resposta concluída, o campo vazio pode sugerir a próxima mensagem (respeitando modelos dedicados de previsão e taxas de amostragem do servidor). Tab a insere em um rascunho editável. | Desativada por padrão em Modelos. Requer um modelo Codex compatível e acesso ao recurso. As solicitações podem consumir cota. |
 | **Modelo padrão** | Escolhe o modelo com que uma nova conversa é iniciada, na página Modelos | Define a configuração de modelo padrão do DSH, a mesma que é alterada ao trocar de modelo em um chat; desmarque para seguir o padrão do DSH |
 | **Nível padrão de raciocínio** | Escolhe um nível padrão para modelos de assinatura na página Modelos; Padrão do modelo segue a recomendação oficial do catálogo para cada modelo | As escolhas manuais têm prioridade. Níveis não compatíveis retornam ao padrão válido do modelo; escolhas manuais existentes nas conversas são preservadas |
 | **Níveis de raciocínio** | Escolhe o nível de raciocínio compatível no campo de mensagem | Os níveis variam conforme o modelo |
-| **Raciocínio Ultra** | Permite ao DSH delegar partes independentes a subtarefas nativas usando um nível de raciocínio compatível com o modelo. | Disponível quando o modelo e o perfil do agente oferecem suporte. Ultrafast é um nível de velocidade. |
+| **Raciocínio Ultra** | Permite ao DSH delegar partes independentes adequadas a subtarefas nativas usando um nível de raciocínio compatível com o modelo. | Disponível apenas quando o modelo e o perfil do agente oferecem suporte. Separado do nível de velocidade Ultrarrápido. |
+| **Modo Persistente (Experimental)** | Mantém conversas principais trabalhando, verificando e refinando tarefas longas dentro do escopo, com `codex_sleep` despertando antecipadamente ao receber novas mensagens do usuário. | Oferecido em conversas principais quando o catálogo da conta habilita `persistent` para GPT-6.3-Astra; tarefas longas podem consumir significativamente mais cota. |
 | **Níveis de velocidade** | Alterna modelos compatíveis entre Padrão e Rápido; também inclui Ultrarrápido (Beta) quando o catálogo da conta o disponibiliza, com um indicador de raio | Padrão inicialmente. Rápido e Ultrarrápido consomem mais cota. As opções dependem da conta e do modelo. |
-| **Detalhamento das respostas** | Solicita respostas curtas, médias ou detalhadas | Segue o padrão do modelo, a menos que seja alterado |
-| **Detalhe das imagens de entrada** | Escolhe o nível de detalhe Baixo, Alto, Original ou Automático para imagens enviadas ao modelo de chat | Afeta os tokens de entrada; Automático por padrão |
+| **Detalhamento, instruções personalizadas e resumo** | Solicita respostas curtas, médias ou detalhadas, define até 1.500 caracteres de instruções personalizadas e o nível de resumo do raciocínio (também ajustáveis com aprovação via `codex_subscription_preferences`) | Segue o padrão do modelo, salvo alteração; as instruções personalizadas valem por turno para preservar o prefixo em cache |
+| **Detalhe das imagens de entrada** | Escolhe o nível de detalhe Baixo, Alto, Original ou Automático para imagens enviadas ao modelo de chat, com ajuste seguro automático em modelos que rejeitam `low` ou `original` | Afeta os tokens de entrada; Automático por padrão |
+| **Entrada de áudio nativa** | Anexa arquivos `.wav`, `.mp3`, `.m4a`, `.ogg`, `.opus` ou `.webm` diretamente como `input_audio` nativo em modelos compatíveis com áudio, como o GPT-6.3-Astra | Até 50 MiB por arquivo e por solicitação (até 8 arquivos de áudio); ativado apenas quando o catálogo do modelo anuncia `audio` |
 | **Pesquisa na web por assinatura** | Automático, Codex ou provedores de pesquisa cadastrados no DSH | Configure em Web e ferramentas. Automático escolhe a origem conforme o modelo. Com configurações web compartilhadas, o plugin do DSH de busca e leitura mostra a mesma seleção. A leitura de páginas tem um ajuste separado. |
-| **Fonte de leitura de páginas da web** | Escolha as fontes e a ordem para ler URLs conhecidas, independentemente da pesquisa. | Em Web e ferramentas, selecione HTTP, DeepSeek Fetch API, Codex ou outras fontes registradas por linha. O primeiro sucesso encerra a sequência. Parar remove essa linha e as seguintes. Algumas fontes podem cobrar. O cancelamento ou a recusa de permissão encerra toda a sequência. |
-| **Alternância para outros modelos** | Uma única opção impede que conversas em DeepSeek e outros modelos que não sejam Codex usem a pesquisa na web por assinatura, a geração de imagens e os conectores do ChatGPT | Configurações → Assinatura Codex → Web e ferramentas; ativada por padrão; não afeta os modelos da assinatura Codex; o controle remoto pelo celular e a voz são iniciados por você e não são afetados |
-| **Escopo da pesquisa** | Escolhe pesquisa ao vivo / em cache, desativa a pesquisa ou restringe os domínios | Configure em Web e ferramentas. Aplica-se somente às pesquisas da assinatura do Codex. |
+| **Fonte de leitura de páginas da web** | Leia URLs conhecidas na ordem escolhida, independentemente da pesquisa. | Na seção dedicada de Web e ferramentas, escolha linha por linha fontes atômicas como Codex, HTTP e DeepSeek Fetch API (provedores compostos são excluídos). As fontes são tentadas em ordem até o primeiro sucesso e fontes não listadas nunca são usadas. Escolher uma fonte já usada troca posições; escolher uma não usada substitui aquela linha. A primeira linha nunca oferece Parar; Parar em uma linha seguinte remove essa linha e as seguintes, e a linha final Parar só adiciona fontes não usadas até que todas estejam em uso. Algumas fontes podem cobrar; cancelamento ou recusa de permissão encerra toda a sequência. Fontes ausentes ou indisponíveis são mantidas e sinalizadas. |
+| **Alternância para outros modelos** | Uma única opção impede que conversas em DeepSeek e outros modelos que não sejam Codex usem a pesquisa na web por assinatura, a geração de imagens e os conectores do ChatGPT | Configurações → Codex → Web e ferramentas; ativada por padrão; não afeta os modelos da assinatura Codex; o controle remoto pelo celular e a voz são iniciados por você e não são afetados |
+| **Escopo da pesquisa** | Escolhe pesquisa ao vivo, indexada ou em cache, desativa a pesquisa ou restringe os domínios (filtragem no servidor e local) | Configure em Web e ferramentas. Aplica-se somente às pesquisas da assinatura do Codex. |
 | **Tempo limite de inatividade do fluxo** | Define por quanto tempo uma solicitação pode ficar sem receber dados transmitidos antes de ser cancelada | 10 minutos por padrão; não é um prazo limite para a resposta inteira |
 | **Orçamento de contexto** | Usa orçamentos padrão, estendidos ou personalizados por modelo | Limitado pelo catálogo de modelos |
 | **GPT-Reserve** | Seleciona o modelo de reserva quando ele está disponível para sua conta | Experimental; não há garantia de uma cota de reserva separada |
@@ -247,11 +267,11 @@ Em **Início → Cota da assinatura**, confira o saldo e o horário de redefini�
 
 | Recurso | O que você pode fazer | Disponibilidade / configuração |
 | --- | --- | --- |
-| **Várias contas** | Adiciona, alterna, remove ou desconecta todas as contas | Configurações → Codex → Iniciar |
-| **Detalhes da cota** | Exibe períodos curtos / semanais, horários de redefinição e grupos de cota separados | São exibidos apenas os períodos e grupos fornecidos pelo backend |
-| **Destino da cota** | No cartão de cota, veja a divisão da cota de cada semana por modelo, interface, fonte e acionador | Com base no relatório oficial de uso: valores aproximados, podem apresentar atraso de um ou dois dias; oculto quando a conta não tem relatório |
+| **Várias contas** | Adiciona, alterna, remove ou desconecta todas as contas; consulta em paralelo a cota das contas salvas sem trocar de conta, com alternância automática opcional em caso de falha | Configurações → Codex → Início |
+| **Detalhes da cota** | Exibe períodos curtos / semanais, janelas semanais do ChatPass, horários de redefinição, grupos de cota separados e diagnósticos de restrições de dispositivo ou assinatura | São exibidos apenas os períodos e grupos fornecidos pelo backend |
+| **Destino da cota** | No cartão de cota, veja a divisão da cota semanal ou de 5 horas por modelo, interface, fonte e acionador | Com base no relatório oficial de uso: valores aproximados, podem apresentar atraso de um ou dois dias; oculto quando a conta não tem relatório |
 | **Visão geral do uso** | No cartão de cota, veja os tokens acumulados, o dia de maior uso, sequências, o nível de raciocínio mais usado e um mapa de calor diário de seis meses | Com base nas estatísticas oficiais de uso; oculto quando a conta não tem estatísticas |
-| **Créditos e cartões de redefinição** | Exibe Créditos adicionais, limites de gastos e cartões de redefinição disponíveis | Exibidos quando fornecidos para sua conta |
+| **Créditos e cartões de redefinição** | Exibe Créditos adicionais (com avisos de vencimento), limites mensais de gastos em Créditos ou USD e cartões de redefinição disponíveis | Exibidos quando fornecidos para sua conta |
 | **Cota no campo de mensagem** | Exibe a cota restante como porcentagem ou barra de progresso durante o chat | Desativada por padrão; escolha o modo de exibição |
 | **Estimativa de duração** | Passe o cursor sobre a cota no campo de mensagem ou clique nela para ver quando o uso recente a esgotaria | Beta; estimativa opcional, não é uma garantia |
 | **Alertas de cota** | Usa limites fixos, antecipados ou personalizados para períodos curtos / longos | 20% restante por padrão; pode ser desativado |
@@ -267,10 +287,10 @@ Gere uma imagem nova ou indique uma edição específica com uma referência ou 
 
 | Recurso | O que você pode fazer | Disponibilidade / configuração |
 | --- | --- | --- |
-| **Geração de imagens** | Gera imagens pela sua assinatura e ajusta as opções disponíveis de modelo / qualidade da solicitação; se necessário, peça um PNG com fundo transparente | Ativada por padrão, pode ser desativada |
-| **Edição de imagens de referência** | Continua aprimorando uma imagem com referências | Ativada por padrão, pode ser desativada |
+| **Geração de imagens** | Gera imagens pela sua assinatura (GPT Image 2 por padrão, além de 2.5 / 2.6 Flare e Sunburst experimentais); solicite PNGs com fundo transparente ou GIFs animados quando necessário | Ativada por padrão, pode ser desativada; GIFs animados dependem da disponibilidade do serviço na conta |
+| **Edição de imagens de referência** | Continua aprimorando uma imagem ou animando quadros estáticos/spritesheets em GIF com anexos da conversa ou referências locais permitidas | Ativada por padrão, pode ser desativada |
 | **Visualização e download de imagens** | As imagens concluídas aparecem após a resposta, sem expandir a atividade da ferramenta; amplia, desloca, ajusta à janela e baixa os originais verificados | Visualizador integrado; imagens mais antigas podem ter apenas prévias |
-| **Edição por região** | Marca regiões, adiciona notas e continua a edição com referências de localização | Fechar o visualizador salva as notas. Use Adicionar ao campo de entrada para incluir a imagem e as notas no rascunho. |
+| **Marcações por região e ferramentas oficiais do visualizador** | Use as ações integradas do visualizador para Remover fundo, pincel de máscara Apagar, Redimensionar proporções (1:1 / 3:4 / 9:16 / 4:3 / 16:9) ou marcadores numerados com notas | Fechar o visualizador salva as notas. Use Adicionar ao campo de entrada para incluir a imagem, a máscara ou as notas no rascunho. |
 | **Tela de desenho manual** | Escolhe uma proporção e desenha com caneta, lápis, marcador e borrachas | Beta; a tela de desenho fica desativada por padrão |
 | **Formas e texto** | Desenha linhas, setas, formas, curvas nativas e texto / objetos editáveis | Disponível na tela de esboço |
 | **Gradientes, desfoque, mesclagem e recorte** | Preencha com gradientes lineares / radiais; adicione desfoque (brilho, sombra, névoa), modos de mesclagem (multiplicação, tela, sobreposição, …) e recorte de formas a um traço; as camadas também podem ter um modo de mesclagem | Tudo permanece como propriedades editáveis e é preservado ao mover, dimensionar, criar rascunhos e exportar; o agente obtém o mesmo por meio de gradientes SVG, `feGaussianBlur`, `mix-blend-mode` e `clip-path` |
@@ -294,12 +314,14 @@ O controle remoto conecta o app ChatGPT ao DSH em execução. A chamada de voz s
 | Recurso | O que você pode fazer | Disponibilidade / configuração |
 | --- | --- | --- |
 | **Controle remoto pelo celular** | Controle o DSH no computador pela seção Codex do app móvel do ChatGPT: inicie, continue e arquive conversas, alterne o modelo e as permissões, responda a aprovações e perguntas; DeepSeek e qualquer outro modelo do DSH funcionam | Beta; desativado por padrão; Configurações → Codex → Celular e mais → Controle remoto pelo celular, emparelhe por QR ou código manual |
-| **Conversa por voz (Beta)** | Inicie uma chamada no campo de mensagem. Se a janela nativa não oferecer WebRTC, a chamada pode continuar no navegador. | Desativada por padrão em Celular e mais. Permita o acesso ao microfone quando solicitado. |
+| **Conversa por voz (Beta)** | Inicie uma chamada falada no campo de mensagem com interrupção natural e encerramento por voz; oferece suporte a chamadas nativas diretas na área de trabalho Linux via GStreamer WebRTC ou continuação no navegador quando WebRTC não estiver disponível. | Desativada por padrão em Celular e mais. Permita o acesso ao microfone quando solicitado. |
+| **Skydive no Mac (Beta)** | Controle o Skydive no ChatGPT para Mac no Mac anfitrião por meio de um auxiliar Swift próprio compilado localmente (verificando o Team ID `2DC432GLL2` da OpenAI), retornando texto OCR ou PNGs limitados da janela com propagação automática de Parar ao cancelar ou expirar. | Somente macOS 26+ (requer Xcode Command Line Tools e uma instância aberta do ChatGPT Skydive); desativado por padrão em Web e ferramentas, exigindo aprovação única do DSH por tarefa. |
+| **Windows Skydive (Beta)** | Um auxiliar .NET compilado localmente verifica o aplicativo e o campo vazio. Retorna texto ou uma janela em PNG. | Desativado por padrão. Volte ao Skydive em até 12 s após cada aprovação. Pode controlar a área de trabalho e consumir a cota do ChatGPT. Verifique resultados incertos. |
 | **Subtarefas independentes do Codex** | Use sua assinatura para as subtarefas do Codex e escolha o modelo e o nível de raciocínio. | Instale o subagente Codex nos plugins do DSH. Em Web e ferramentas → Subtarefas independentes, prepare a CLI se for solicitado e selecione Codex (assinatura). |
 | **Compactação de contexto na nuvem** | Continue conversas longas usando a compactação do Codex, preservando o histórico do DSH e a compactação nativa | Beta / experimental; desativado por padrão, as solicitações com o recurso ativado usam SSE |
 | **Transporte por WebSocket** | Reutilize conexões e transferências de contexto de forma experimental, com uso de SSE como alternativa em caso de falha na conexão | SSE por padrão. Solicitações acima do limite de WebSocket anunciado pelo servidor mudam para SSE antes do envio. |
 | **Revisor do Codex para revisão automática** | A revisão automática do DSH avalia chamadas de ferramentas com o modelo de revisão próprio do Codex; o DSH mantém sua política de revisão e o fluxo de permitir/negar | Beta; desativado por padrão, aplica-se quando o catálogo da sua conta oferece o modelo |
-| **Conectores do ChatGPT** | Permita que o DeepSeek ou qualquer modelo do DSH use os apps que você conectou ao ChatGPT: GitHub, Gmail, Google Drive, Calendar e outros; os modelos primeiro pesquisam e depois fazem chamadas, e a aprovação de escrita segue o modo e as permissões da sessão do DSH | Desativado por padrão, Configurações → Codex → Web e ferramentas → Conectores do ChatGPT; conecte os apps primeiro no ChatGPT |
+| **Conectores do ChatGPT** | Permita que o DeepSeek ou qualquer modelo do DSH use os apps conectados ao ChatGPT (GitHub, Gmail, Google Drive, Calendar e outros), seguindo a conta ativa ou uma conta salva fixada; a aprovação de escrita segue o modo escolhido e as permissões atuais da sessão do DSH | Desativado por padrão, Configurações → Codex → Web e ferramentas → Conectores do ChatGPT; conecte os apps primeiro no ChatGPT |
 | **Diagnóstico de suporte** | Crie um relatório JSON sem dados sensíveis, disponível para copiar ou baixar. | Configurações → Codex → Celular e mais → Diagnóstico de suporte. |
 | **Limpeza do cache de previsão** | Verifique e limpe o histórico local de previsão de cotas | Preserva o login, os rascunhos, os originais e as dependências compartilhadas |
 
@@ -331,7 +353,7 @@ Encontre este plugin na página **Plugins** do DSH e use a opção de atualizaç
 <summary>Comandos do terminal</summary>
 
 ```sh
-dsh plugin --profile web update dsh-codex-subscription@3.2.39
+dsh plugin --profile web update dsh-codex-subscription@3.5.0
 ```
 
 Execute somente quando quiser desinstalar:

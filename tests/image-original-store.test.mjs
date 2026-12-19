@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { createToolResultMessage } from '@deepseek-ai/dsh-llm'
-import { SessionId, SessionStore } from '@deepseek-ai/dsh-session'
+import { SessionId, SessionStore, createTestSession, forkTestSession } from './helpers/dsh-session-compat.mjs'
 
 import { decodeImagePresentation, decodeOriginalImageRef, inheritedOriginalImageRef, originalImageRefsEqual, ORIGINAL_IMAGE_CHUNK_BYTES } from '../src/image-original-contract.js'
 import { OriginalImageStore, pngDimensions } from '../src/image-original-store.js'
@@ -16,6 +16,16 @@ async function withStore(run) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-codex-original-'))
   try { return await run(new OriginalImageStore(root)) } finally { await rm(root, { recursive: true, force: true }) }
 }
+
+test('read-only inventory counts unreadable metadata but never returns identifiers',async()=>withStore(async store=>{
+  assert.equal((await store.inventory()).bytes,0)
+  const ref=await store.save('private-session',PNG)
+  assert.deepEqual(await store.inventory(),{count:1,bytes:PNG.length,incomplete:0,partial:false})
+  await writeFile(join(store.directory(ref.assetId),'metadata.json'),'{}')
+  assert.equal((await store.inventory()).incomplete,1)
+  await assert.rejects(store.inventory(AbortSignal.abort()),{name:'AbortError'})
+  assert.deepEqual([...await readFile(store.originalPath(ref.assetId))],[...PNG])
+}))
 
 test('original store preserves exact PNG bytes and isolates them by session', async () => withStore(async store => {
   const ref = await store.save('session-a', PNG)
@@ -60,8 +70,15 @@ test('real DSH forks inherit only original references present before their fork 
   const ctx = new Context()
   await ctx.plugin(SessionStore)
   try {
-    const parent = ctx.sessions.create(SessionId('image-parent'))
-    const early = ctx.sessions.fork(parent, undefined, SessionId('image-early'))
+    const parent = typeof ctx.sessions.create === 'function'
+      ? ctx.sessions.create(SessionId('image-parent'))
+      : createTestSession('image-parent')
+    const early = typeof ctx.sessions.fork === 'function'
+      ? ctx.sessions.fork(parent, undefined, SessionId('image-early'))
+      : (() => {
+        parent.append('turn/start', { turn: 0 })
+        return forkTestSession(parent, 'image-early')
+      })()
     const ref = await store.save(parent.id, PNG)
     parent.append('tool/result', {
       turn: 0,
@@ -73,8 +90,8 @@ test('real DSH forks inherit only original references present before their fork 
       }),
       meta: { kind: 'codex-subscription-image', schemaVersion: 1, original: ref },
     }, { surfaceOp: 'append' })
-    const child = ctx.sessions.fork(parent, undefined, SessionId('image-child'))
-    const grandchild = ctx.sessions.fork(child, undefined, SessionId('image-grandchild'))
+    const child = forkTestSession(parent, 'image-child', { sessions: ctx.sessions })
+    const grandchild = forkTestSession(child, 'image-grandchild', { sessions: ctx.sessions })
 
     assert.equal(inheritedOriginalImageRef(early, ref.assetId), undefined)
     for (const fork of [child, grandchild]) {

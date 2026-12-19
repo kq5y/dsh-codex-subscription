@@ -4,7 +4,6 @@ import { resolveCodexOAuthProxy } from './oauth-network.js'
 import { compareVersions } from './dsh-compatibility.js'
 import { effectiveCodexSpeedMode } from './settings-contract.js'
 
-export const SUBAGENT_BACKEND_FIELD = 'subagentBackend'
 export const SUBAGENT_PROVIDER = 'codex-subscription-subagent'
 const MODES = new Set(['read-only', 'workspace-write', 'danger-full-access'])
 
@@ -17,7 +16,11 @@ export function subagentThreadPolicy(parent, policy, requested = {}, platform = 
   if (requested.provider !== undefined && requested.provider !== 'openai-codex') throw new Error('Codex subtasks require the openai-codex provider')
   const model = requested.model ?? (selected.provider === 'openai-codex' ? selected.model : undefined)
   if (typeof model !== 'string' || !model.trim()) throw new Error('Select an openai-codex model for this subtask; the parent model cannot be inherited')
-  const effort = requested.reasoningEffort ?? (requested.model === undefined ? selected.reasoningEffort : undefined)
+  if (requested.reasoningEffort === 'persistent') {
+    throw new Error('Persistent mode is only supported on root conversations, not Codex subtasks')
+  }
+  const inheritedEffort = selected.reasoningEffort === 'persistent' ? undefined : selected.reasoningEffort
+  const effort = requested.reasoningEffort ?? (requested.model === undefined ? inheritedEffort : undefined)
   if (effort !== undefined && !['none','minimal','low','medium','high','xhigh','max','ultra'].includes(effort)) throw new Error('Unsupported Codex reasoning effort')
   return {
     model,
@@ -33,12 +36,35 @@ export function subagentThreadPolicy(parent, policy, requested = {}, platform = 
  * connected apps (calendar, site deploys, ...) and plugin installs, all
  * auto-approved. A DSH subtask gets the workspace tools only.
  */
+export const CHILD_DISABLED_FEATURES = Object.freeze([
+  'apps',
+  'plugins',
+  'plugin_sharing',
+  'remote_plugin',
+  'tool_suggest',
+  'browser_use',
+  'browser_use_external',
+  'browser_use_full_cdp_access',
+  'computer_use',
+  'in_app_browser',
+  'hooks',
+  'goals',
+  'in_app_local_automation',
+  'image_generation',
+  'skill_mcp_dependency_install',
+  'external_agent_memory_import',
+  'daemon_auto_start',
+  'mcp_connection_sharing',
+  'memories',
+  'chronicle',
+])
+
 const CHILD_FEATURES_OFF = Object.freeze({
-  features: Object.freeze(Object.fromEntries(['apps', 'plugins', 'plugin_sharing', 'remote_plugin', 'tool_suggest', 'browser_use', 'browser_use_external', 'browser_use_full_cdp_access', 'computer_use', 'in_app_browser'].map(name => [name, false]))),
+  features: Object.freeze(Object.fromEntries(CHILD_DISABLED_FEATURES.map(name => [name, false]))),
 })
 
 /** Reuse the official DSH process/turn provider; keep only subscription auth here. */
-export function createSubscriptionSubagent({ ctx, nativeHome, resolveAuth, store, refresh, loadRuntime, maintenance = () => false, defaults, parentSpeed, modelMetadata }) {
+export function createSubscriptionSubagent({ ctx, nativeHome, resolveAuth, store, refresh, loadRuntime, maintenance = () => false, defaults, parentSpeed, reportSpeed, modelMetadata }) {
   // Module imports are cached by Node. Recheck the optional executable before
   // each child so a repair, cancelled update or manual removal cannot reuse
   // stale preparation state.
@@ -66,6 +92,7 @@ export function createSubscriptionSubagent({ ctx, nativeHome, resolveAuth, store
         if (inheritedSpeed !== undefined) {
           const metadata = inheritedSpeed !== 'standard' ? await modelMetadata?.(thread.model, signal) : undefined
           const mode = effectiveCodexSpeedMode(inheritedSpeed, thread.model, metadata)
+          reportSpeed?.(request.parent?.session?.id, inheritedSpeed, mode)
           // Explicit default defeats the Codex CLI's own Fast default, including
           // when the child model cannot use the parent's effective tier.
           thread.serviceTier = mode === 'fast' ? 'priority' : mode === 'ultrafast' ? 'ultrafast' : 'default'

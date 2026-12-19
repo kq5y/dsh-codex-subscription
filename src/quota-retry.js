@@ -1,3 +1,4 @@
+import { recordActivity } from './activity-summary.js'
 import { randomUUID } from 'node:crypto'
 import { isRestrictionFailureMessage } from './http-failure.js'
 
@@ -60,6 +61,7 @@ function shortResetDelay(usage, nowMs, maxWaitMs, resetMarginMs) {
   // A workspace spend cap does not end when a usage window resets, so waiting for one would not help.
   // Depleted workspace credits only mean usage cannot continue past an exhausted window; the
   // exhausted-window checks below still decide whether a reset is close enough to wait for.
+  if (usage?.spendControlReached === true) return undefined
   if (typeof usage?.rateLimitReachedType === 'string' && /^workspace_[a-z_]*usage_limit_reached$/u.test(usage.rateLimitReachedType)) return undefined
   let latestDelayMs
   for (const limit of usage?.rateLimits ?? []) {
@@ -169,6 +171,7 @@ export const catalogModelsReady = modelCatalog => async () => {
  * countdown, and normal turn cancellation affordance while it is parked.
  */
 export function createCodexQuotaRetryHandler({
+  tasks,
   usageReader,
   provider = 'openai-codex',
   enabled = () => true,
@@ -225,17 +228,19 @@ export function createCodexQuotaRetryHandler({
       observedAtMs + resetDelayMs,
     )
     if (scheduled === undefined) return next()
+    recordActivity('quotaWait', Math.round(resetDelayMs + resetMarginMs))
     while (true) {
-      const reason = await waitForResetOrWake(
-        resetDelayMs + resetMarginMs,
-        signal,
-        wait,
-        wakeSignal,
-        wakeRevision,
-      )
-      if (reason === 'cancelled' || signal?.aborted) return undefined
+      const waiting = tasks?.wait(agent?.session?.id, Math.round(resetDelayMs + resetMarginMs))
+      let reason
+      try {
+        reason = await waitForResetOrWake(resetDelayMs + resetMarginMs,
+          waiting ? AbortSignal.any([signal, waiting.signal].filter(Boolean)) : signal, wait, wakeSignal, wakeRevision)
+        if (waiting?.signal.aborted) reason = 'cancelled'
+      } finally { waiting?.close(reason) }
+      if (reason === 'cancelled' || signal?.aborted) { recordActivity('quotaCancel'); return undefined }
       if (!enabled()) return next()
       if (reason === 'account') {
+        recordActivity('accountWake')
         // Switching accounts empties the model catalog until the new account's
         // catalog loads; retrying before then fails as an unknown model.
         const ready = await modelsReadyOrCancelled(modelsReady, signal)
@@ -252,6 +257,7 @@ export function createCodexQuotaRetryHandler({
     await clearCache()
     if (signal?.aborted) return undefined
     if (!publishRetryStarted(agent, scheduled)) return next()
+    recordActivity('quotaResume')
     return { kind: 'retry' }
   }
   Object.defineProperties(handler, {

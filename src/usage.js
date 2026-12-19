@@ -1,3 +1,4 @@
+import { fedrampHeaders } from './account-vault.js'
 import { readSubscriptionCredentials } from './subscription-credentials.js'
 import { USER_AGENT } from './version.js'
 import { creditExpiry } from './credit-expiry.js'
@@ -86,9 +87,9 @@ function creditsOf(value, planType) {
 
 // The weekly "ChatPass" windows share the rate-limit window shape. They are kept out of rateLimits so
 // quota warnings, retries and the sidebar keep meaning Codex/Work usage only.
-function chatPassOf(value) {
+function chatPassOf(value, nowSeconds) {
   if (!record(value) || !Array.isArray(value.windows)) return undefined
-  const windows = value.windows.map(windowOf).filter(Boolean)
+  const windows = value.windows.map(window => windowOf(window, nowSeconds)).filter(Boolean)
   return windows.length === 0 ? undefined : { windows }
 }
 
@@ -101,11 +102,17 @@ function individualOf(value) {
     || item.remaining_percent < 0 || item.remaining_percent > 100) {
     throw new Error('Codex returned an invalid individual-limit percentage')
   }
+  let unit
+  if (item.unit !== undefined && item.unit !== null && item.unit !== 'credit') {
+    if (item.unit !== 'usd') return undefined
+    unit = 'usd'
+  }
   const resetsAt = epochSeconds(item.reset_at, 'individual-limit reset time')
   return {
     limit: decimal(item.limit, 'individual limit'),
     used: decimal(item.used, 'individual usage'),
     remainingPercent: item.remaining_percent,
+    ...(unit === undefined ? {} : { unit }),
     ...(resetsAt === undefined ? {} : { resetsAt }),
   }
 }
@@ -127,7 +134,9 @@ function resetCreditsOf(value) {
     throw new Error('Codex returned malformed reset credit details')
   }
   const available = (value.credits ?? [])
-    .filter(credit => record(credit) && credit.status?.toLowerCase?.() === 'available')
+    .filter(credit => record(credit)
+      && credit.status?.toLowerCase?.() === 'available'
+      && (!credit.reset_type || ['rate_limit', 'codex_rate_limits'].includes(credit.reset_type)))
     .map(credit => {
       const name = typeof credit.title === 'string' && credit.title.trim().length > 0
         ? credit.title.trim().slice(0, 120)
@@ -172,21 +181,29 @@ export function parseCodexUsage(value, nowMs = Date.now()) {
     if (entry.limit_name !== undefined && entry.limit_name !== null && typeof entry.limit_name !== 'string') {
       throw new Error('Codex returned an invalid additional rate-limit name')
     }
-    addLimit(limitOf(entry.metered_feature, entry.limit_name || undefined, entry.rate_limit, nowSeconds))
+    const additional = limitOf(entry.metered_feature, entry.limit_name || undefined, entry.rate_limit, nowSeconds)
+    if (additional !== undefined && typeof entry.normal_model_slug === 'string' && /^[a-z][a-z0-9._-]{0,79}$/u.test(entry.normal_model_slug)) {
+      additional.normalModelSlug = entry.normal_model_slug
+    }
+    addLimit(additional)
   }
   addLimit(limitOf('code_review', 'Code review', value.code_review_rate_limit, nowSeconds))
-  const chatPass = chatPassOf(value.chatpass)
+  const ordinaryUsageAllowed = record(value.rate_limit) && typeof value.rate_limit.allowed === 'boolean'
+    ? value.rate_limit.allowed
+    : undefined
+  const chatPass = chatPassOf(value.chatpass, nowSeconds)
   const credits = creditsOf(value.credits, typeof value.plan_type === 'string' ? value.plan_type : undefined)
   const individualLimit = individualOf(value.spend_control)
   const spendControlReached = spendControlReachedOf(value.spend_control)
   const resetCredits = resetCreditsOf(value.rate_limit_reset_credits)
-  const planType = typeof value.plan_type === 'string' && /^[a-z][a-z_]{0,31}$/u.test(value.plan_type) ? value.plan_type : undefined
+  const planType = typeof value.plan_type === 'string' && /^[a-z][a-z0-9_]{0,47}$/u.test(value.plan_type) ? value.plan_type : undefined
   // Why the account is blocked, when the backend says: a workspace owner's cap or depleted credits do not end with a window reset.
   const reached = value.rate_limit_reached_type
-  const reachedRaw = typeof reached === 'string' ? reached : record(reached) ? reached.type : undefined
+  const reachedRaw = typeof reached === 'string' ? reached : record(reached) ? (reached.type ?? reached.kind) : undefined
   const rateLimitReachedType = typeof reachedRaw === 'string' && /^[a-z][a-z_]{0,63}$/u.test(reachedRaw) ? reachedRaw : undefined
   return {
     rateLimits,
+    ...(ordinaryUsageAllowed === undefined ? {} : { ordinaryUsageAllowed }),
     ...(rateLimitReachedType === undefined ? {} : { rateLimitReachedType }),
     ...(planType === undefined ? {} : { planType }),
     ...(chatPass === undefined ? {} : { chatPass }),
@@ -246,6 +263,7 @@ export function createCodexUsageReader(options) {
       headers: {
         authorization: `Bearer ${access}`,
         'chatgpt-account-id': accountId,
+        ...fedrampHeaders(access),
         accept: 'application/json',
         'cache-control': 'no-store',
         'user-agent': USER_AGENT,

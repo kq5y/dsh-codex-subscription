@@ -1,4 +1,5 @@
 import { CYBER_ACCESS_PROGRAM_FIELD, normalizeCyberAccessPreference } from './cyber-access-program.js'
+import { catalogEfforts, hiddenEfforts, modelEfforts } from './effort-visibility.js'
 import { readCapabilitySettings } from './capability-settings.js'
 import { FETCH_ORDER_FIELD } from './fetch-order.js'
 import { normalizeReasoningCache } from './preference-fields.js'
@@ -68,6 +69,8 @@ export function createPluginPreferencesService({
   subagentDefaults,
   provider,
   ultra,
+  persistent,
+  modelPins = () => new Map(),
   accountVault,
   webSettings,
   nativeWebSettings,
@@ -79,9 +82,15 @@ export function createPluginPreferencesService({
   return {
     status: () => {
       const models = modelCatalog.getModels()
+      const pins = modelPins()
+      const changes = modelCatalog.changes?.()
+      const overrides = modelEfforts(settings.get().modelReasoningEfforts)
+      const reviewRouting = provider.reviewRouting?.()
       const subagentBackend = getSubagentBackend()
       const fetchRouted = fetchRoutingAvailable()
       return {
+        ...(Object.keys(overrides).length ? { modelReasoningEfforts: overrides } : {}),
+        hiddenEfforts: hiddenEfforts(settings.get().hiddenEfforts),
         [DISABLED_MODELS_FIELD]: normalizeDisabledModels(settings.get()[DISABLED_MODELS_FIELD]),
         [AUTO_QUOTA_RETRY_FIELD]: normalizeAutoQuotaRetry(settings.get()[AUTO_QUOTA_RETRY_FIELD]),
         [ACCOUNT_FAILOVER_FIELD]: normalizeAccountFailover(settings.get()[ACCOUNT_FAILOVER_FIELD]),
@@ -89,8 +98,13 @@ export function createPluginPreferencesService({
         reasoningCache: normalizeReasoningCache(settings.get().reasoningCache),
         [DEFAULT_REASONING_EFFORT_FIELD]: normalizeDefaultReasoningEffort(settings.get()[DEFAULT_REASONING_EFFORT_FIELD]),
         connectionMode: settings.get().connectionMode ?? 'sse',
+        ...(reviewRouting ? { reviewRouting } : {}),
         reviewModel: settings.get().reviewModel ?? 'session',
         remoteControl: settings.get().remoteControl ?? 'off',
+        skydiveAvailable: ['darwin','win32'].includes(process.platform),
+        skydiveWindows: process.platform === 'win32',
+        skydiveWindowsMode: settings.get().skydiveWindowsMode ?? 'status',
+        skydive: settings.get().skydive === 'on' ? 'on' : 'off',
         composerPredictions: settings.get().composerPredictions === 'on' ? 'on' : 'off',
         composerModelPicker: normalizeComposerModelPicker(settings.get().composerModelPicker),
         otherModels: settings.get().otherModels === 'off' ? 'off' : 'on',
@@ -133,8 +147,19 @@ export function createPluginPreferencesService({
         [CUSTOM_CONTEXT_WINDOW_FIELD]: normalizeCustomContextWindow(settings.get()[CUSTOM_CONTEXT_WINDOW_FIELD]),
         ...Object.fromEntries(Object.entries(CUSTOM_CONTEXT_MODEL_FIELDS).map(([modelKey, field]) => [field, normalizeCustomContextWindow(settings.get()[field] ?? CUSTOM_CONTEXT_MODEL_DEFAULTS[modelKey], CUSTOM_CONTEXT_MODEL_CAPS[modelKey])])),
         contextModels: contextModelGroups(models),
-        availableModels: models.map(({ id, name }) => ({ id, name })),
-        catalogStatus: modelCatalog.status(),
+        availableModels: models.map(({ id, name, input }) => {
+          const meta = modelCatalog.metadata?.(id)
+          const efforts = catalogEfforts(meta, ultra.supported(id), persistent?.supported(id))
+          return { id, name, ...(efforts.length ? { efforts } : {}),
+            ...(pins.has(id) ? { pinned: pins.get(id) } : {}),
+            ...(input?.includes('image') ? { image:true } : {}),
+            ...(meta?.effectiveContextWindowPercent ? { contextPercent: meta.effectiveContextWindowPercent } : {}),
+            ...(meta?.supportsImageDetailOriginal === false ? { supportsImageDetailOriginal: false } : {}),
+            ...(meta?.useResponsesLite ? { useResponsesLite: true } : {}),
+            ...(meta?.supportsAudio ? { audio:true } : {}),
+            ...(meta?.defaultReasoningEffort ? { recommended:meta.defaultReasoningEffort } : {})}
+        }),
+        catalogStatus: { ...modelCatalog.status(), ...(changes ? { changes } : {}), ...(modelCatalog.snapshotTime?.() ? { asOf: modelCatalog.snapshotTime() } : {}) },
         verbosityModels: provider.getModels().filter(model => modelCatalog.metadata(model.id)?.supportVerbosity ?? model.id !== 'gpt-5.3-codex-spark').map(model => model.id),
         ultrafastModels: provider.getModels().filter(model => modelCatalog.metadata(model.id)?.supportsUltrafast === true).map(model => model.id),
         cyberAccessModels: models.flatMap(({ id }) => {
@@ -147,6 +172,8 @@ export function createPluginPreferencesService({
       }
     },
     update: async patch => {
+      if (patch.skydive === 'off' && process.platform === 'win32') patch.skydiveWindowsMode = 'status'
+      if (patch.skydive === 'on' && !['darwin','win32'].includes(process.platform)) throw new Error('Skydive requires a Mac or Windows host')
       const subagentBackend = getSubagentBackend()
       const fetchRouted = fetchRoutingAvailable()
       if (patch.subagentDefaultModel && !subagentDefaults.list().some(model => model.id === patch.subagentDefaultModel)) {

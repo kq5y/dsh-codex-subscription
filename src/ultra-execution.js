@@ -1,4 +1,6 @@
+import { countActivity } from './activity-summary.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { scopedStream, wrapExecutionAdapter } from './execution-adapter.js'
 import { LlmError } from '@deepseek-ai/dsh-llm'
 import { isDshAutoReview } from './pi-ai-runtime.js'
 import { presetEntries, SUBAGENT_PROVIDER } from './subagent-backend.js'
@@ -27,7 +29,7 @@ function nativeDelegations(ctx, agent) {
  * adapter receives the model's native effort. DSH owns child scheduling,
  * sandbox/approval decisions, concurrency/depth budgets and cancellation.
  */
-export function createUltraExecutionPreset({ catalog, resolveAgent = () => undefined,
+export function createUltraExecutionPreset({ tasks, catalog, resolveAgent = () => undefined, prepareRequest,
   defaultEffort = () => undefined, delegations = nativeDelegations } = {}) {
   const scope = new AsyncLocalStorage(), bindings = new Map()
   let context, installed = false
@@ -62,6 +64,7 @@ export function createUltraExecutionPreset({ catalog, resolveAgent = () => undef
     return binding
   }
   const request = (agent, config, signal, turn) => {
+    tasks?.delegation(agent?.session?.id)
     const existing = bindings.get(agent)
     if (existing) deactivate(existing)
     const implicitUltra = config.reasoningEffort === undefined && defaultEffort(config.model) === 'ultra'
@@ -82,6 +85,7 @@ export function createUltraExecutionPreset({ catalog, resolveAgent = () => undef
     const policy = Object.freeze({ version: 1, provider: config.provider, model: config.model,
       requestedEffort: 'ultra', effectiveEffort: preset.effectiveEffort, delegationPolicy: 'proactive',
       tools: Object.freeze(tools.map(tool => tool.name)), turn })
+    tasks?.delegation(agent?.session?.id, policy)
     const state = { policy, tools, signal, active: true, preset: { ...preset } }
     binding.state = state
     const abort = () => { state.active = false }
@@ -97,7 +101,7 @@ export function createUltraExecutionPreset({ catalog, resolveAgent = () => undef
   const describe = info => !info?.reasoning || !supported(info.id) || resolveAgent() &&
     (!delegations(context, resolveAgent()).length || typeof scopedTools(resolveAgent())?.guard !== 'function') ? info : {
     ...info, reasoning: { ...info.reasoning, efforts: [...info.reasoning.efforts.filter(effort => effort.id !== 'ultra'), {
-      id: 'ultra', name: `Ultra (DSH parallel · ${metadata(info.id).effectiveEffort})`,
+      id: 'ultra', name: 'Ultra',
     }] },
   }
   const stream = (factory, options, captured) => (async function* () {
@@ -114,17 +118,11 @@ export function createUltraExecutionPreset({ catalog, resolveAgent = () => undef
           throw unavailable('Ultra requires a matching live DSH request policy; retry through the Agent')
         }
       }
+      countActivity('ultra')
+      if (state && !state.policy.tools.length) countActivity('ultraWithoutTools')
       input = { ...options, reasoningEffort: captured.effectiveEffort === 'none' ? 'off' : captured.effectiveEffort }
     }
-    // Explicitly clear inherited state for nested titles/review/non-Ultra calls.
-    const iterator = scope.run(state, () => factory(input)[Symbol.asyncIterator]())
-    try {
-      for (;;) {
-        const next = await scope.run(state, () => iterator.next())
-        if (next.done) return next.value
-        yield next.value
-      }
-    } finally { await scope.run(state, () => iterator.return?.()) }
+    return yield* scopedStream(scope, state, factory, input)
   })()
   return {
     available, supported,
@@ -141,6 +139,7 @@ export function createUltraExecutionPreset({ catalog, resolveAgent = () => undef
       const disposeRequest = ctx.on('agent/request', async ({ agent, signal, turn }, next) => {
         const config = await next()
         request(agent, config, signal, turn)
+        await prepareRequest?.(agent, config, signal, turn)
         return config
       })
       const disposeAgentListener = ctx.on('agent/disposed', ({ agent }) => disposeAgent(agent))
@@ -156,19 +155,7 @@ export function createUltraExecutionPreset({ catalog, resolveAgent = () => undef
       }
     },
     wrapAdapter(adapter) {
-      return new Proxy(adapter, { get(target, property) {
-        const value = Reflect.get(target, property, target)
-        if (property === 'resolveModel' && typeof value === 'function') return async (...args) => args[0] === providerId ? describe(await value.apply(target, args)) : value.apply(target, args)
-        if (property === 'prepareCall' && typeof value === 'function') return async (...args) => {
-          const call = await value.apply(target, args)
-          if (args[0] !== providerId) return call
-          const captured = supported(args[1]) ? { ...metadata(args[1]) } : undefined
-          return { ...call, model: describe(call.model), stream: options => stream(input => call.stream(input), options, captured) }
-        }
-        if (property === 'stream' && typeof value === 'function') return options => stream(input => value.call(target, input), options,
-          supported(options.model) ? { ...metadata(options.model) } : undefined)
-        return typeof value === 'function' ? value.bind(target) : value
-      } })
+      return wrapExecutionAdapter(adapter, { describe, stream, capture: id => supported(id) ? { ...metadata(id) } : undefined })
     },
     preparePayload(payload) {
       const state = scope.getStore()

@@ -9,7 +9,7 @@ const historyHash = messages => hash(messages.map(({ source, ...message }) => ({
 const MAX_BYTES = 2 * 1024 * 1024
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
-export function createCompactionBridge({ enabled = () => false, threshold, accountScope, requestScope = () => undefined, diagnostic = () => {}, now = Date.now }) {
+export function createCompactionBridge({ tasks, enabled = () => false, threshold, accountScope, requestScope = () => undefined, diagnostic = () => {}, now = Date.now }) {
  const scope = new AsyncLocalStorage()
  const stats = { requests: 0, checkpointsReceived: 0, checkpointsSaved: 0, checkpointsReused: 0 }
  const wrapStream = (factory, options, modelInfo) => (async function* () {
@@ -17,7 +17,7 @@ export function createCompactionBridge({ enabled = () => false, threshold, accou
   const identity = await accountScope(options)
   if (!identity) throw new Error('Compaction requires a stable account identity')
   const program = requestScope(options)
-  const state = { identity: hash([identity, options.model, ...(program === undefined ? [] : [program])]), original: options.messages, blocks: [], suffix: undefined, completed: false,
+  const state = { sessionId: options.sessionId, identity: hash([identity, options.model, ...(program === undefined ? [] : [program])]), original: options.messages, blocks: [], suffix: undefined, completed: false,
    outputReserve: options.maxTokens ?? modelInfo?.defaultMaxTokens }
   let messages = options.messages
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -34,6 +34,7 @@ export function createCompactionBridge({ enabled = () => false, threshold, accou
    }
    break
   }
+  state.kept = messages.length
   const iterator = scope.run(state, () => factory({ ...options, messages })[Symbol.asyncIterator]())
   try {
    while (true) {
@@ -46,7 +47,8 @@ export function createCompactionBridge({ enabled = () => false, threshold, accou
      const items = state.captured
      const checkpoint = { createdAt: now(), scope: state.identity, prefix: historyHash(state.original), content: hash(state.blocks.filter(Boolean)), items, digest: hash(items) }
      event = { ...event, replayState: { ...event.replayState, response: { ...event.replayState.response, [key]: checkpoint } } }
-     stats.checkpointsSaved = Math.min(Number.MAX_SAFE_INTEGER, stats.checkpointsSaved + 1)
+     state.markSaved?.()
+            stats.checkpointsSaved = Math.min(Number.MAX_SAFE_INTEGER, stats.checkpointsSaved + 1)
     }
     yield event
    }
@@ -77,6 +79,8 @@ export function createCompactionBridge({ enabled = () => false, threshold, accou
     if (state.suffix) stats.checkpointsReused = Math.min(Number.MAX_SAFE_INTEGER, stats.checkpointsReused + 1)
    }
    const limit = compactionThreshold(contextWindow, maxTokens ?? state.outputReserve, threshold?.())
+   state.markSaved = tasks?.budget(state.sessionId, { window:contextWindow, reserved:maxTokens ?? state.outputReserve ?? 0, threshold:limit,
+    original:state.original.length, kept:state.kept, reused:!!state.suffix })
    return { ...payload, input: [...(state.suffix ?? []), ...payload.input], context_management: [{ type: 'compaction', compact_threshold: limit }] }
   },
   requestOptions(options) { return scope.getStore() ? { ...options, transport: 'sse' } : options },

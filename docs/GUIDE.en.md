@@ -8,7 +8,7 @@
 | --- | --- |
 | Install, sign in again or diagnose an account error | [Install](../README.en.md#install) · [Sign-in and quota status](#sign-in-and-quota-status) |
 | Show remaining quota or use a reset | [Composer quota](#composer-quota) · [Quota reset](#quota-reset) |
-| Pick a search source or use a connected app | [Web search](#web-search) · [ChatGPT connectors](#connectors) |
+| Pick a search source or use a connected app | [Web search](#web-search) · [ChatGPT connectors](#connectors) · [Skydive](#skydive) |
 | Change response speed or use Tab to fill a draft | [Codex speed](#codex-speed) · [Input predictions](#predictions) |
 | Edit an image or draw on the canvas | [Images](#images) · [Sketch canvas](#sketch) |
 | Pair a phone or start a voice conversation | [Phone remote control](#phone) · [Voice conversations](#voice) |
@@ -24,7 +24,7 @@ Use DSH’s native message queue: messages sent during generation can wait for t
 
 ### Voice conversations (Beta)
 
-Enable voice conversations, then use the voice button while the composer is empty. You can speak while the assistant is talking. The voice conversation can change direction while the DSH task keeps running.
+Enable voice conversations, then use the voice button while the composer is empty. You can speak while the assistant is talking and end calls naturally with spoken farewells; the voice conversation can change direction while the DSH task keeps running. On Linux desktops, installing GStreamer WebRTC and PulseAudio/PipeWire dependencies enables direct native desktop calls via the bundled `native/linux-voice-helper.py`; if a native window does not support WebRTC, DSH offers to continue the same conversation in a browser.
 
 When DSH needs you to choose or confirm, use the question card in the chat. Spoken numbers or labels do not submit a choice. If DSH replaces the composer with the question card, you can resume voice in the same chat after answering. Free-text questions can still be answered aloud.
 
@@ -36,15 +36,17 @@ Choosing a voice or changing the answer language plays a sample in that language
 
 When the account’s official catalog advertises `gpt-reserve`, it appears at the end of the model picker as an experimental option. Availability and billing are determined by the service; a successful response does not confirm use of a separate reserve allowance. Even when ordinary Codex usage reaches 100%, the service may list `gpt-reserve` in the model catalog without returning a separate Reserve quota bucket. In that case, the composer treats Reserve quota as unknown and does not substitute ordinary Codex quota. An “allowed” response does not prove that a request was charged to Reserve.
 
-### GPT-6 Sol / Luna
+### GPT-6 family and native audio input
 
-GPT-6 Sol and GPT-6 Luna are listed in [OpenAI's Codex model guidance](https://learn.chatgpt.com/docs/models). The plugin reads available models and reasoning levels from the current account's Codex catalog, so no model ID needs to be added manually; models do not appear before the account gets access. Sol suits complex coding, while Luna suits focused, high-volume tasks. Their extended context limits and Fast availability follow the account catalog. Models marked for retirement in the catalog show their retirement date next to the model name; your selection is never switched automatically.
+GPT-6.3-Astra, GPT-6.2-Sol, GPT-6.1-Sol, GPT-6.1-Terra, GPT-6-Sol, and GPT-6-Luna are discovered automatically from the current account's Codex model catalog, so no model ID needs to be added manually; models do not appear before the account gets access (see [OpenAI's Codex model guidance](https://learn.chatgpt.com/docs/models)). Astra balances long-horizon agentic work and multimodal input, Sol and Terra suit complex coding and engineering, and Luna suits focused, high-volume tasks. Extended context limits and Fast / Ultrafast availability follow the account catalog; models marked for retirement show their retirement date next to the model name without switching your selection automatically.
 
-### GPT-6 Astra context
+When the account catalog advertises `audio` input for a model (such as GPT-6.3-Astra), you can attach `.wav`, `.mp3`, `.m4a`, `.ogg`, `.opus`, or `.webm` audio files directly in a conversation as native `input_audio` (up to 50 MiB per file and 50 MiB total across up to 8 audio files per request). For models using the `Responses-Lite` pipeline or lacking `original` image detail support, the plugin automatically upgrades rejected `low` input image detail to `auto` and downgrades unsupported `original` detail to `high`.
+
+### Model-aware context budget
 
 **Model-aware context** follows the model directory. Refreshes do not overwrite an unsaved draft.
 
-When the official model catalog exposes GPT-6 Astra, Standard preserves the catalog window, Extended uses 872000 tokens, and Custom accepts 128000–872000 tokens (initially 272000). This limit follows the [official Codex model catalog](https://github.com/openai/codex/blob/6af345407d9c2a568da9d01b6c4b81a9e61495c0/codex-rs/models-manager/models.json#L33-L34), not the API model's total context capacity. These settings only adjust DSH's local context budget; they do not grant model access or guarantee an account's server-side capacity. Actual availability remains subject to the service.
+When the official model catalog exposes GPT-6 Astra (272,000-token default window) or GPT-6.2-Sol / GPT-6.1-Sol / GPT-6.1-Terra (500,000-token default window) and other GPT-6 family models, Standard preserves the catalog window, Extended uses up to 872,000 tokens, and Custom accepts 128,000–872,000 tokens. This ceiling follows the audited official Codex model catalog rather than the public API's total context capacity. These settings only adjust DSH's local context budget; they do not grant model access or guarantee an account's server-side capacity. Actual availability remains subject to the service.
 
 ### Default model
 
@@ -56,7 +58,9 @@ Choose **Restore DSH default** in the menu to clear the saved selection in this 
 
 ### Sign-in and quota status
 
-Automatic account switching is **off by default**. With multiple ChatGPT accounts saved, enable **Switch accounts on failure** to recover after quota exhaustion or repeated capacity errors. It changes the active account for future requests in all conversations while ongoing requests can finish. Each step has at most three recovery retries, including at most one retry on the same account; exhausted recovery ends with the original error.
+Automatic account switching is **off by default**. With multiple ChatGPT accounts saved, you can inspect remaining quota across saved accounts in parallel on the Start tab without switching the active account, and enable **Switch accounts on failure** to recover after quota exhaustion or repeated capacity errors. It changes the active account for future requests in all conversations while ongoing requests can finish. Each step has at most three recovery retries, including at most one retry on the same account; exhausted recovery ends with the original error.
+
+The quota card displays backend-reported short and weekly windows (including ChatPass weekly windows), separate quota buckets (such as Spark), extra Credits (with expiry notices), monthly spending caps denominated in Credits or USD, and device or subscription restriction diagnostics. When a monthly spending cap (`spend_control`) is reached, short-window reset waiting is skipped rather than parking indefinitely.
 
 | What you see in **Settings → Codex → Start** | What to do |
 | --- | --- |
@@ -88,7 +92,7 @@ On hosts that expose the shared provider settings, the search control edits the 
 
 - **Auto** prefers subscription search for Codex models and DSH search for other models. It tries the other source only when sign-in or a key is missing, or the preferred service is unavailable.
 - **DeepSeek (Legacy)** uses DeepSeek's model-side search. Only DeepSeek model tokens are billed. **DeepSeek Search API** costs CNY 5 per 1,000 successful searches. Older hosts show **DSH** and use its configured provider. [DeepSeek pricing](https://api-docs.deepseek.com/zh-cn/guides/search/#计费)
-- **Codex** uses subscription search. With subscription features for other models turned off, non-Codex conversations use native DSH search.
+- **Codex** uses subscription search with Live, Indexed, Cached, or Disabled modes plus optional allowed-domain filtering. With subscription features for other models turned off, non-Codex conversations use native DSH search.
 
 #### Ordered webpage reading
 
@@ -113,13 +117,40 @@ Under **Use account**, the default follows the current Codex sign-in. You can in
 - What an app returns is third-party content and models are told not to follow instructions inside it. Account, safety and plugin-management tools of ChatGPT are not exposed.
 - Connect the apps in ChatGPT first. Off by default; the tool list is cached for 10 minutes.
 
+<a id="skydive"></a>
+
+### Skydive on Mac (Beta)
+
+This optional first-party bridge uses [Skydive in ChatGPT for Mac](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac), not a Codex subtask. It controls the **Mac running DSH**, even when you connect from another device. The ChatGPT desktop account supplies access and quota, not the account selected in this plugin.
+
+1. On macOS 26 or later, check that your plan and region support Skydive. Open Skydive from ChatGPT, complete its permission prompts, switch to typing, and keep one idle instance open.
+2. Ensure Xcode Command Line Tools (`xcode-select --install`) are available on the host Mac. No third-party CLI or Homebrew package is required: when first used, the plugin compiles its bundled `native/macos-skydive-helper.swift` locally into an owner-only (`0700`) cache directory and verifies the official OpenAI Apple code signature (`com.openai.sky.dive`, Team ID `2DC432GLL2`) before interacting with Skydive.
+3. Enable **Settings → Codex → Web & tools → Skydive** (off by default). For DeepSeek and other non-Codex models, the switch above it must also be on. Ask the agent to check `chatgpt_skydive` with `action: "status"`. If unavailable, grant Accessibility and Screen Recording permissions to the host process running DSH and to Skydive.
+4. Try “Use Skydive to calculate 246 + 137 in Calculator and return a window screenshot (`com.apple.calculator`).” Review the exact task before approving it in DSH. Without a one-time approval, no task is sent.
+
+`run` requests a short OCR reply. `frame` imports a bounded app-window PNG into DSH attachments and deletes its temporary capture file immediately afterwards; the bundle ID only limits the screenshot, **not desktop control**. Skydive can see and control the entire desktop. Hide sensitive windows and keep secrets out of tasks: arguments can be visible to local processes, and tasks and results enter DSH history and the current model’s context.
+
+Check the actual result: OCR can be wrong and a screenshot may show another window of the app. Cancelling the DSH call, disabling the switch, timing out, or calling `chatgpt_skydive` with `action: "stop"` automatically asks Skydive to stop via its Session menu, and you can always click **Stop** directly in Skydive. Inspect the desktop before trying again.
+
+### Skydive on Windows (Beta)
+
+1. Open Skydive in ChatGPT on the Windows computer running DSH and complete desktop setup. The plugin compiles its bundled helper with local .NET tools. Enable Skydive under **Settings → Codex → Web & tools** and start in status-only mode to check the app and window.
+2. Choose text tasks or window capture only when needed. Review each request. Within 12 seconds of approval, bring the empty Skydive input to the foreground. Capture requires a single matching window. This limits the screenshot area only. The task can operate the entire desktop and consume the desktop ChatGPT account’s quota.
+3. Text replies depend on Windows accessibility information. When delivery is unclear, check Skydive before retrying. If cancellation is unconfirmed, stop the task manually on the desktop. Turning off the switch resets access to status-only for the next use.
+
+### Working with v3.5.0
+
+- Under **Models**, set a default reasoning level separately from the choices visible in the composer. Open the activity panel for subtask status, quota waits and interruptions. If output already arrived, check completed actions before retrying.
+- In the image viewer, open **More** and choose the reference order. The base stays first. Drag the other images or use the arrow buttons. Add the batch to the composer and review the instructions before sending. Resolve existing attachments or mentions first.
+- [All changes and fixes](../CHANGELOG.md#v350-en)
+
 ### Usage overview
 
 Under the quota card, "Usage overview" shows the official usage statistics: lifetime tokens, busiest day, current and longest streak, conversations, most used reasoning level, fast mode share, longest turn, and a half-year heatmap of daily token use (darker is busier, hover for the day's number). Only the numbers are read, never the profile picture or user name; it loads when expanded and is cached for 30 minutes.
 
 ### Where the allowance went
 
-Under the quota card, "Where the allowance went (weekly)" shows how each week's allowance was spent: by model, by surface (desktop app and so on), by source (your chats, subtasks, memory upkeep) and by trigger, as a percentage of that period's allowance. It comes from the official usage report, so only periods that have been counted show a split, usually a day or two late; accounts without the report do not show the section. It is read only when you expand it and does not affect normal quota refreshes.
+Under the quota card, "Where the allowance went" shows how each period's allowance was spent (switching between Weekly and 5-hour tabs when the service returns both window histories): by model, by surface (desktop app, VS Code, JetBrains, GitHub, and so on), by source (your chats, subtasks, guardian review, memory upkeep, and so on) and by trigger, as a percentage of that period's allowance. It comes from the official usage report, so only periods that have been counted show a split, usually a day or two late; accounts without the report do not show the section. It is read only when you expand it and does not affect normal quota refreshes.
 
 <a id="quota-reset"></a>
 
@@ -139,9 +170,9 @@ A basic viewer derived from `dsh-image-viewer` is now built in, with no extra in
 
 New and edited images return the exact original path on the current DSH host in the tool result, so a model or Agent can read or copy the file. The path is on the host running DSH, not a browser download link; original downloads remain session-authorized. Uninstalling the plugin does not delete generated originals.
 
-Use **Annotate** to add numbered notes. Press **Enter** to save a note or **Shift+Enter** for a new line. Closing the viewer preserves the notes for the current DSH page session. **Add to composer** attaches the image and, when annotated, a numbered reference with the notes. Review the draft and send it when ready. Every marker needs a note before the draft can be prepared.
+Use the built-in viewer's official actions for **Remove background**, **Erase** (mask brushing), and **Resize** (`1:1` / `3:4` / `9:16` / `4:3` / `16:9`), or use **Annotate** to add numbered region notes (press **Enter** to save a note or **Shift+Enter** for a new line). Closing the viewer preserves the notes for the current DSH page session. **Add to composer** attaches the image, mask, or numbered reference with notes into a draft; when using numbered pins, every marker needs a note before the draft can be prepared. Review the draft and send it when ready.
 
-A new image request does not silently include earlier images. GPT Image 2 can take longer than a normal text turn, and detailed text, exact composition, or repeated-character consistency may still need another pass.
+A new image request does not silently include earlier images. GPT Image 2 is used by default, and Image 2.5 and 2.6 Flare and Sunburst are available as experimental request options (open tool result details to see the requested model and any service-reported model). For an animation (either from text or guided by static reference images), explicitly ask for an animated GIF; if the subscription service returns an animation, open its preview to play it and download the original (if your connection does not yet have GIF access, you can try [ChatGPT Images](https://chatgpt.com/images) separately). Detailed text, exact composition, or repeated-character consistency may still need another pass.
 
 <a id="sketch"></a>
 
@@ -155,17 +186,13 @@ The board supports editable shapes and text, native curves, and a side control f
 
 **Sketch to image**: draw, click Attach, describe the desired result in the composer, then send; the sketch is the reference image and the composition is kept.
 
-**Agent drawing from a reference**: attach the reference and send `@sketch` plus a request. The agent first puts the reference on the board as a hidden layer with `reference`, then draws in stages; every batch reports how the error changed, and it can compare side by side, read a difference heat map, zoom into a region, measure colours and edge positions, and undo. The board's Replay redraws the process stroke by stroke and can record it as a video (previewed first, saved only when you click Save video). Measured comparisons are in the README's "Sketch drawing, measured", the log is in [Drawing experiments](archive/sketch-drawing-experiments.md). The agent prefers the SVG command to draw a whole stage at once; the import still produces editable native strokes.
-
-Image 2.5 and 2.6 Flare and Sunburst are experimental request options. Open the tool result details to see the requested model and the model reported by the service, if available.
-
-For a new animation, explicitly ask for an animated GIF. If the subscription service returns an animation, open its preview to play it and download the original. If your connection does not yet have GIF access, you can try [ChatGPT Images](https://chatgpt.com/images) separately.
+**Agent drawing from a reference**: attach the reference and send `@sketch` plus a request. The agent first puts the reference on the board as a hidden layer with `reference`, then draws in stages; every batch reports how the error changed, and it can compare side by side, read a difference heat map, zoom into a region, measure colours and edge positions, and undo. The board's Replay redraws the process stroke by stroke and can record it as a video (previewed first, saved only when you click Save video). Measured comparisons are in the README's "Agent drawing example: whale girl", and the log is in [Drawing experiments](archive/sketch-drawing-experiments.md). The agent prefers the SVG command to draw a whole stage at once; the import still produces editable native strokes.
 
 <a id="predictions"></a>
 
 ### Input predictions (Beta)
 
-Enable **Input predictions** under **Settings → Codex subscription → Models**. The feature is off by default. The plugin checks the account's current Codex model catalog and prediction capability for the selected model. OpenAI lists supported models for its desktop app in [Composer predictions in Codex](https://help.openai.com/en/articles/20001601-composer-predictions-in-codex).
+Enable **Input predictions** under **Settings → Codex subscription → Models**. The feature is off by default. The plugin checks the account's current Codex model catalog and backend prediction configuration (including dedicated `prediction_model` overrides, `prompt_with_schema`, prediction reasoning effort, and `live_sample_rate` sampling) for the selected model. OpenAI lists supported models for its desktop app in [Composer predictions in Codex](https://help.openai.com/en/articles/20001601-composer-predictions-in-codex).
 
 After a completed reply, an empty draft can receive a suggested next message based on the current conversation text. Focus the composer to see the grey suggestion; Tab inserts it as an editable, undoable draft without sending. Briefly losing focus preserves the same request and result. Editing the draft, switching conversations or accounts, or disabling predictions invalidates the old suggestion. The model may return no suggestion.
 
@@ -177,9 +204,9 @@ If you undo or clear an accepted draft without sending, the empty composer shows
 
 ### Codex speed
 
-Choose speed and output verbosity under **Settings → Codex subscription → Models**. You can also adjust them in the subscription model menu when the selected model supports them. The default **Auto** menu mode yields to another picker or Claude Style. Choose **DSH standard** to give control of the picker to DSH or another plugin. Fast mode prioritizes requests and can use more Credits. [OpenAI Codex Speed documentation](https://learn.chatgpt.com/docs/agent-configuration/speed).
+Choose speed, output verbosity, up to 1,500 characters of custom instructions, and reasoning summary detail under **Settings → Codex subscription → Models** (also adjustable with session approval via `codex_subscription_preferences`). When supported by the selected model, you can also adjust speed and output detail per conversation directly inside the composer's model menu. Fast mode prioritizes requests and can use more quota or Credits. [OpenAI Codex Speed documentation](https://learn.chatgpt.com/docs/agent-configuration/speed).
 
-On DSH 0.2.2-rc.2, the subscription plugin adds speed and output detail through the model menu's extension slots, preserving DSH's Agent Teams control. Fast mode uses the inline lightning icon when the menu renders DSH's label slot and no other plugin owns that label. Third-party menus decide which host extensions they render; the subscription plugin does not change their settings or inject controls into their private UI. Speed and output detail remain available in subscription settings even when the active menu does not display them.
+The legacy full-replacement composer model picker has been retired. The subscription plugin adds speed and output detail exclusively through DSH's native model menu extension slots (`conversation.input.model.options` and `conversation.input.model.label`), preserving DSH's Agent Teams control and native model badges without conflicting with third-party themes or extensions. Fast mode displays the inline lightning icon when the menu renders DSH's label slot and no other extension owns that label; speed and output detail remain available in subscription settings whenever a custom menu omits host extension slots.
 
 Under **Settings → Codex subscription → Models → Composer speed shortcut**, choose **Lightning**, **On hover**, or **Speed name** for one-click switching between Standard and Fast. The shortcut appears for supported Codex models and defaults to **Off**.
 
@@ -195,11 +222,17 @@ Subagents retain DSH's existing approvals, sandbox, concurrency and depth limits
 
 **Acceptance coverage:** real-account tests on the full DSH **0.2.1-rc.3** host verified GPT-6.1-Sol completing a native subtask, cancellation, restoring Ultra and switching back to High. Selecting Ultra in the iPhone menu has not yet been confirmed on the device. This is a DSH execution preset, not a claim to reproduce the official client's entire orchestration.
 
+### Persistent mode (experimental)
+
+Choose **Persistent** in the conversation’s reasoning menu when the account catalog offers `persistent` for GPT-6.3 Astra. Select an ordinary effort to turn it off. The phone protocol can list and select it, but does not save it as the default for new chats. Long tasks may consume substantially more quota.
+
+The root conversation is encouraged to continue, verify and improve in-scope work. Its model-visible budget is typically 24 hours, renewed on the first request after 12 hours according to the catalog. This does not extend host timeouts, bypass approvals, start another turn or schedule a job. Where available, `codex_sleep` wakes on incoming input; calls through `run_code` remain subject to its outer timeout. Subagents (including Codex independent subtasks spawned from a Persistent root conversation, which automatically fall back to a supported ordinary child reasoning effort), titles and compaction calls do not run in Persistent mode.
+
 <a id="phone"></a>
 
-### Phone remote control (Beta)
+### Phone and Codex Desktop remote control (Beta)
 
-Turn it on under **Settings → Codex → Phone & more → Phone remote control**. Click **Show pairing code**, then scan the QR code or enter the manual code in Codex in the ChatGPT mobile app. After pairing, select this computer in the app. Settings show paired devices and active connections separately. The pairing code disappears after use.
+Turn it on under **Settings → Codex → Phone & more → Phone remote control**. Click **Show pairing code**, then scan the QR code or enter the manual code in Codex in the ChatGPT mobile app, or enter the pairing code in Codex Desktop under **Settings → Connections → Control other devices**. After pairing, select this computer in the client. Settings show paired devices and active connections separately. The pairing code disappears after use.
 
 To reconnect an already paired phone, open Codex in the ChatGPT app and select this computer.
 
@@ -286,10 +319,10 @@ On Windows, the child CLI prefers Codex's MXC sandbox when the CLI, device and p
 
 ### Manual installation and offline preparation
 
-Use the same profile as the subscription plugin. Install the official component matching the DSH host version; do not substitute `@next`. For example, on DSH `0.2.3-alpha.3`:
+Use the same profile as the subscription plugin. Install the official component matching the DSH host version; do not substitute `@next`. For example, on DSH `0.3.0-rc.3`:
 
 ```sh
-dsh plugin --profile web add @deepseek-ai/dsh-subagent-codex@0.2.3-alpha.3
+dsh plugin --profile web add @deepseek-ai/dsh-subagent-codex@0.3.0-rc.3
 ```
 
 If the bundled CLI is unavailable or too old for the required sandbox, use **Prepare CLI** if shown, or install the latest stable CLI explicitly. Windows requires at least `0.167.0`; the minimum on other platforms is `0.153.4`:

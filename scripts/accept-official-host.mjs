@@ -3,12 +3,13 @@
 // against an isolated official DSH host and headless Chrome CDP.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { gunzipSync } from 'node:zlib'
+import { openCodexSettings } from './support/open-codex-settings.mjs'
 import { launchChrome } from './support/cdp.mjs'
 import {
   assertCleanLogs,
@@ -139,9 +140,11 @@ async function verifyNonCodexFetchReady(runner, { profile, env }) {
   const profileBootPath = join(runner.packageRoot, 'lib', 'profile-boot.js')
   if (!existsSync(profileBootPath)) return { checked: false, reason: 'profile-boot.js unavailable' }
 
+  let realPackageRoot
   let appBootPath
   try {
-    const dshRequire = createRequire(join(runner.packageRoot, 'package.json'))
+    realPackageRoot = realpathSync(runner.packageRoot)
+    const dshRequire = createRequire(join(realPackageRoot, 'package.json'))
     appBootPath = dshRequire.resolve('@deepseek-ai/dsh-app-boot')
   } catch {
     return { checked: false, reason: '@deepseek-ai/dsh-app-boot unavailable' }
@@ -168,7 +171,19 @@ async function verifyNonCodexFetchReady(runner, { profile, env }) {
       if (!web) throw new Error('web service did not become ready');
       const selected = web.selectFetchProvider?.()?.id;
       const ready = await web.fetchReady('deepseek');
-      console.log(JSON.stringify({ selected, readyType: typeof ready, ready }));
+      const modelController = ctx.get?.('modelController');
+      const modelCatalogResult = typeof modelController?.catalog === 'function' ? await modelController.catalog() : undefined;
+      const attachments = ctx.get?.('attachments');
+      const llm = ctx.get?.('llm');
+      console.log(JSON.stringify({
+        selected,
+        readyType: typeof ready,
+        ready,
+        hasModelControllerCatalog: typeof modelController?.catalog === 'function',
+        modelControllerGroups: Array.isArray(modelCatalogResult?.groups) ? modelCatalogResult.groups.length : null,
+        hasReadFileStream: typeof attachments?.readFileStream === 'function',
+        hasFileRequestText: typeof llm?.fileRequestText === 'function',
+      }));
     } finally {
       await shutdown.shutdown(0);
     }
@@ -185,7 +200,7 @@ async function verifyNonCodexFetchReady(runner, { profile, env }) {
         profile,
       ],
       {
-        cwd: runner.packageRoot,
+        cwd: realPackageRoot,
         env: runner.envWithPath(env),
         shell: false,
         windowsHide: true,
@@ -222,6 +237,12 @@ async function verifyNonCodexFetchReady(runner, { profile, env }) {
 async function runChromeUiVerification(url) {
   const chrome = await launchChrome({ width: 1280, height: 840 })
   try {
+    const locale = process.env.DSH_ACCEPT_LANG
+    if (['en-US','zh-CN','ja-JP'].includes(locale)) {
+      await chrome.send('Emulation.setLocaleOverride',{locale})
+      const languages = JSON.stringify([locale,locale.split('-')[0]])
+      await chrome.addInitScript("Object.defineProperties(navigator, {language:{get:()=> " + languages + "[0]}, languages:{get:()=> " + languages + "}})")
+    }
     await chrome.addInitScript(`(() => {
       window.__acceptHostWarnings = [];
       const origWarn = console.warn.bind(console);
@@ -235,67 +256,64 @@ async function runChromeUiVerification(url) {
     await chrome.until('document.body && document.body.innerText.trim().length > 0', 20_000, 'DSH web app root')
     await chrome.wait(1200)
 
-    // Dismiss first-run preview notice if shown
-    await chrome.eval(`(() => {
-      const btn = [...document.querySelectorAll('button')].find(el => /^(Continue|続ける|继续)$/iu.test((el.textContent || '').trim()));
-      if (btn) btn.click();
-    })()`)
-    await chrome.wait(500)
-
-    // Open Settings (directly or via the bottom-left More menu)
-    const openedSettings = await chrome.eval(`(async () => {
-      const matchesAny = (el, re) => [
-        el.textContent,
-        el.getAttribute('aria-label'),
-        el.getAttribute('title'),
-      ].some(value => re.test((value || '').trim()));
-      const findBtn = re => [...document.querySelectorAll('button, a, [role="button"], [role="menuitem"]')].find(el => matchesAny(el, re));
-      let target = findBtn(/^(Settings|设置|設定)$/iu);
-      if (!target) {
-        const more = [...document.querySelectorAll('button, [role="button"]')].filter(el => matchesAny(el, /^(More|更多|その他)$/iu)).at(-1);
-        if (more) {
-          more.click();
-          await new Promise(r => setTimeout(r, 500));
-          target = findBtn(/Settings|设置|設定/iu);
-        }
-      }
-      if (!target) {
-        const sample = [...document.querySelectorAll('button, a, [role="button"], [role="menuitem"]')].map(el => (el.textContent || el.getAttribute('aria-label') || '').trim()).filter(Boolean).slice(0, 20);
-        return { found: false, sample };
-      }
-      target.click();
-      return { found: true, label: (target.textContent || target.getAttribute('aria-label') || '').trim() };
-    })()`)
-    assert.equal(openedSettings.found, true, `Could not find Settings button in DSH Web UI (sample: ${JSON.stringify(openedSettings.sample ?? [])})`)
-    await chrome.wait(1200)
-
-    const navCheck = await chrome.eval(`(() => {
-      const codexNav = [...document.querySelectorAll('button, a, [role="tab"], [role="menuitem"]')]
-        .find(el => /^Codex(?:\\s*(?:Subscription|订阅|サブスクリプション))?$/iu.test((el.textContent || '').trim()));
-      if (codexNav) codexNav.click();
-      return {
-        foundCodexSection: Boolean(codexNav),
-        codexLabel: codexNav ? (codexNav.textContent || '').trim() : null,
-      };
-    })()`)
-    assert.equal(navCheck.foundCodexSection, true, 'Codex Subscription section did not appear in Settings')
+    const navCheck = await openCodexSettings(chrome)
+    const { tabs } = navCheck
     await chrome.wait(900)
-
-    const tabs = await chrome.until(
-      `(() => {
-        const list = [...document.querySelectorAll('.codexSettingsTabs button[role="tab"], [role="tablist"] button[role="tab"]')].map(t => (t.textContent || '').trim()).filter(Boolean);
-        return list.length >= 5 ? list : null;
-      })()`,
-      15_000,
-      'Codex settings tabs',
-    )
-
+    const searchPage = await chrome.eval(`(async () => {
+      const input = document.querySelector('.codexSettingsSearch input')
+      if (!input) return null
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input, 'effortVisibility')
+      input.dispatchEvent(new Event('input', {bubbles:true}))
+      await new Promise(resolve => setTimeout(resolve, 200))
+      document.querySelector('.codexSettingsSearch button')?.click()
+      await new Promise(resolve => setTimeout(resolve, 500))
+      return {
+        disabled: document.querySelector('.codexEffortVisibility button')?.disabled,
+        levels: document.querySelectorAll('.codexEffortVisibility input, .codexEffortVisibility summary').length,
+        tab: document.querySelector('.codexSettingsTabs [aria-selected=true]')?.textContent?.trim()
+      }
+    })()`)
+    assert.deepEqual(searchPage, {disabled:true,levels:0,tab:tabs[1]}, 'No effort choices without an account catalog')
+    console.log('Settings search and signed-out reasoning controls:', searchPage)
     const visitedTabs = []
     for (const label of tabs) {
-      await chrome.clickElement('.codexSettingsTabs button[role="tab"], [role="tablist"] button[role="tab"]', label)
-      await chrome.wait(300)
+      const selector = '.codexSettingsTabs button[role="tab"]'
+      await chrome.clickElement(selector, label)
+      await chrome.wait(350)
+      // A cold profile may still be loading its preference and runtime RPCs.
+      // Wait for the actual Windows capability before checking its initial state.
+      if (process.platform === 'win32' && visitedTabs.length === 2) {
+        await chrome.until("!!document.querySelector('[role=tabpanel]:not([hidden]) section[aria-label=Skydive] .dcsSwitch')",
+          15000, 'Windows Skydive settings loaded')
+      }
+      if (process.env.DSH_ACCEPT_SHOTS) await chrome.shot(join(process.env.DSH_ACCEPT_SHOTS, 'tab-' + visitedTabs.length + '.png'))
+      assert.deepEqual(chrome.problems, [], 'Settings page errors: ' + JSON.stringify(chrome.problems))
+      const selected = await chrome.eval("document.querySelector('.codexSettingsTabs [aria-selected=true]')?.textContent?.trim()")
+      assert.equal(selected, label, 'Settings tab must actually open')
+      if (process.platform === 'win32' && visitedTabs.length === 2) {
+        const toggle = "document.querySelector('[role=tabpanel]:not([hidden]) section[aria-label=Skydive] .dcsSwitch')"
+        assert.equal(await chrome.eval(toggle + "?.getAttribute('aria-checked')"), 'false')
+        console.log('Windows Skydive switch is present and off by default')
+      }
       visitedTabs.push(label)
     }
+
+    // The 5th tab is "Phone & more" where DiagnosticsCard lives.
+    const moreTabChecks = await chrome.eval(`(async () => {
+      const diagBtn = document.querySelector('.codexSubscriptionDiagnostics .codexSubscriptionActions button');
+      let healthItems = 0;
+      if (diagBtn && !diagBtn.disabled) {
+        diagBtn.click();
+        for (let i = 0; i < 40; i += 1) {
+          healthItems = document.querySelectorAll('.codexSubscriptionHealthItem').length;
+          if (healthItems > 0) break;
+          await new Promise(r => setTimeout(r, 200));
+        }
+      }
+      return { foundButton: Boolean(diagBtn), healthItems };
+    })()`)
+    assert.equal(moreTabChecks.foundButton, true, 'Diagnostics Create report button did not render in More tab')
+    assert.ok(moreTabChecks.healthItems >= 6, `Expected >=6 Diagnostics Quick Health Summary items, got ${moreTabChecks.healthItems}`)
 
     const pluginsPage = await chrome.eval(`(() => {
       const btn = [...document.querySelectorAll('button, a, [role="tab"], [role="menuitem"]')]
@@ -325,6 +343,7 @@ async function runChromeUiVerification(url) {
       foundCodexSection: navCheck.foundCodexSection,
       codexLabel: navCheck.codexLabel,
       visitedTabs,
+      moreTabChecks,
       checkedPluginsPage: pluginsPage,
       problems: chrome.problems.length,
       slotWarnings: slotWarnings.length,
@@ -447,6 +466,12 @@ async function main() {
       assert.equal(diagnostics.runtime.dsh, expectedDshVersion)
     }
 
+    // Exercise additional read-only RPC endpoints on the live server.
+    for (const ep of ['storage/status', 'default-model/status', 'runtime/status', 'remote/status']) {
+      const value = await client.rpc(ep, {})
+      assert.ok(value && typeof value === 'object', `RPC ${ep} must return an object`)
+    }
+
     console.log('\n# verify #286 fresh-install cordis.patch.yml and fetchProviderOrder/otherModels invariants')
     const patchPath = join(home, 'profiles', args.profile, 'cordis.patch.yml')
     const freshPatch = existsSync(patchPath) ? readFileSync(patchPath, 'utf8') : ''
@@ -484,12 +509,28 @@ async function main() {
     server = undefined
     assertCleanLogs(stoppedLogs.stdout, stoppedLogs.stderr)
 
+    console.log('\n# verify settings persistence across a full DSH server restart')
+    server = await startDshWeb(runner, { profile: args.profile, env })
+    const restartedClient = await connectDshRpc(server.url)
+    const { preferences: persistedPrefs } = await restartedClient.waitReady()
+    assert.equal(persistedPrefs.otherModels, 'off', 'otherModels did not persist across DSH restart')
+    assert.deepEqual(persistedPrefs.fetchProviderOrder, desiredOrder, 'fetchProviderOrder did not persist across DSH restart')
+    const restartedLogs = await server.stop()
+    server = undefined
+    assertCleanLogs(restartedLogs.stdout, restartedLogs.stderr)
+
     console.log('\n# verify real DSH WebRuntime.fetchReady("deepseek") with otherModels=off')
     const fetchReadyCheck = await verifyNonCodexFetchReady(runner, { profile: args.profile, env })
     if (fetchReadyCheck.checked) {
       assert.equal(fetchReadyCheck.selected, 'codex-subscription-fetch-chain')
       assert.equal(fetchReadyCheck.readyType, 'boolean')
       assert.equal(fetchReadyCheck.ready, true)
+      assert.equal(fetchReadyCheck.hasReadFileStream, true, 'Host attachments service must expose readFileStream for native audio')
+      assert.equal(fetchReadyCheck.hasFileRequestText, true, 'Host llm service must expose fileRequestText for native audio')
+      if (expectedDshVersion && expectedDshVersion.startsWith('0.3.')) {
+        assert.equal(fetchReadyCheck.hasModelControllerCatalog, true, 'DSH 0.3 host must expose modelController.catalog()')
+        assert.equal(typeof fetchReadyCheck.modelControllerGroups, 'number', 'DSH 0.3 modelController.catalog() must return groups array')
+      }
     }
 
     console.log('\n# verify clean removal and reinstall')

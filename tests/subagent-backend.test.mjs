@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { createSubscriptionSubagent, createSubagentBackendSwitcher, presetEntries, subagentConfigListener, SUBAGENT_PROVIDER, subagentThreadPolicy } from '../src/subagent-backend.js'
+import { CHILD_DISABLED_FEATURES, createSubscriptionSubagent, createSubagentBackendSwitcher, presetEntries, subagentConfigListener, SUBAGENT_PROVIDER, subagentThreadPolicy } from '../src/subagent-backend.js'
 import { Context } from '@deepseek-ai/cordis'
 import { createSubagentDefaults } from '../src/subagent-defaults.js'
 
@@ -26,7 +26,9 @@ test('subscription subagent pins account and serializes concurrent token rotatio
   await assert.rejects(tokens('b'), /authorization failed/)
 })
 
-const childFeatures = Object.fromEntries(['apps', 'plugins', 'plugin_sharing', 'remote_plugin', 'tool_suggest', 'browser_use', 'browser_use_external', 'browser_use_full_cdp_access', 'computer_use', 'in_app_browser'].map(name => [name, false]))
+const childFeatures = Object.fromEntries(CHILD_DISABLED_FEATURES.map(name => [name, false]))
+assert.equal(childFeatures.hooks, false, 'workspace hooks.json shell execution must stay disabled under approvalPolicy=never')
+assert.equal(childFeatures.goals, false, 'persisted thread goals must stay disabled in bounded subtasks')
 if (process.platform === 'win32') childFeatures.prefer_mxc = true
 test('subagent policy takes parent model effort and sandbox, never user Codex defaults', () => {
   assert.deepEqual(subagentThreadPolicy({ session: { requestHeader: () => ({ config: {
@@ -105,6 +107,11 @@ test('explicit child route overrides inheritance without silently changing effor
   assert.equal(subagentThreadPolicy(other,policy,{provider:'openai-codex',model:'gpt-5.6-luna'}).model,'gpt-5.6-luna')
   assert.throws(()=>subagentThreadPolicy(parent,policy,{provider:'deepseek',model:'deepseek'}), /require the openai-codex/)
   assert.throws(()=>subagentThreadPolicy(parent,policy,{sandbox:'danger-full-access'}), /Unsupported Codex child option/)
+  const persistentParent = { session: { requestHeader: () => ({ config: { provider: 'openai-codex', model: 'gpt-6.3-astra', reasoningEffort: 'persistent' } }) } }
+  const fromPersistent = subagentThreadPolicy(persistentParent, policy)
+  assert.equal(fromPersistent.model, 'gpt-6.3-astra')
+  assert.equal(fromPersistent.config.model_reasoning_effort, undefined)
+  assert.throws(() => subagentThreadPolicy(persistentParent, policy, { reasoningEffort: 'persistent' }), /root conversations/)
 })
 
 test('native Codex children send the inherited supported tier or an explicit Standard fallback on thread/start', async t => {

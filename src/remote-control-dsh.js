@@ -5,6 +5,7 @@ import { fromAppServerCyberProgram } from './cyber-access-program.js'
 // the DSH web client uses: listing, creating, prompting, model selection.
 
 import { randomUUID } from 'node:crypto'
+import { dirname } from 'node:path'
 import { RpcError, invalidParams } from './remote-control-host.js'
 import { homeFolderAnswer, runGit } from './remote-control-git.js'
 import { phoneGitProbe, runPhoneGitProbe } from './remote-control-git-probes.js'
@@ -28,6 +29,7 @@ import {
   readFolder,
   realMetadata,
   samePath,
+  folderKey,
 } from './remote-control-paths.js'
 import {
   MAX_PHONE_IMAGES,
@@ -75,21 +77,55 @@ const SESSION_EVENT_BATCH = 256
 const RESUME_TURN_LIMIT = 5
 
 /**
- * @param {{ controller: () => any, agents: () => any, permissions?: () => any, userAgent: string }} options
+ * @param {{ controller: () => any, modelController?: () => any, agents: () => any, permissions?: () => any, userAgent: string }} options
  */
 // How long a question or approval waits for a phone that dropped while it was open.
 const PHONE_RETURN_MS = 120_000
 // How long after it last had a thread open a reconnecting phone is assumed to still want it.
 const ADOPT_WITHIN_MS = 600_000
 
-export function createDshRemoteControl({ controller, agents, permissions = () => undefined, workspaces = () => undefined, attachments = () => undefined, remoteImages = undefined, imagePublishMs = 20000, usage = () => undefined, usageProfile = () => undefined, projections = () => undefined, skills = () => undefined, commands = () => undefined, llm = () => undefined, modelMetadata = () => undefined, historySource = undefined, speed = undefined, cyberAccess = undefined, trace = () => {}, phoneReturnMs = PHONE_RETURN_MS, userAgent, appServerUserAgent = userAgent, configFile = undefined, voice = undefined }) {
+export function createDshRemoteControl({ controller, modelController, agents, permissions = () => undefined, workspaces = () => undefined, attachments = () => undefined, remoteImages = undefined, imagePublishMs = 20000, usage = () => undefined, usageProfile = () => undefined, projections = () => undefined, skills = () => undefined, commands = () => undefined, llm = () => undefined, modelMetadata = () => undefined, historySource = undefined, speed = undefined, cyberAccess = undefined, trace = () => {}, phoneReturnMs = PHONE_RETURN_MS, userAgent, appServerUserAgent = userAgent, configFile = undefined, voice = undefined }) {
+  const threadSearches = new Map()
   const subscribers = new Map() // threadId -> Set<notify>
   const threadSources = new Map() // threadId -> the source the phone named when it created the thread ("user", "realtime_voice", ...)
   const active = new Map() // threadId -> { turn }
   const queues = new Map() // threadId -> QueuedSubmission[]
+  const goals = new Map() // threadId -> ThreadGoal
   const starting = new Map() // synchronous admission reservations, before the first await
   const imageUploads = createRemoteImageUploads()
+  const stdinUploads = new Map() // processHandle -> in-memory staged image upload stream
   let closed = false
+
+  const discardStdinUpload = handle => {
+    const entry = stdinUploads.get(handle)
+    if (!entry) return undefined
+    clearTimeout(entry.timer)
+    stdinUploads.delete(handle)
+    return entry
+  }
+  const emitProcessResult = (notify, processHandle, { exitCode = 0, stdout = '', stderr = '' }, streamStdoutStderr = true) => {
+    setImmediate(() => {
+      void (async () => {
+        if (streamStdoutStderr) {
+          if (stdout.length > 0) await notify('process/outputDelta', { processHandle, stream: 'stdout', deltaBase64: Buffer.from(stdout, 'utf8').toString('base64'), capReached: false })
+          if (stderr.length > 0) await notify('process/outputDelta', { processHandle, stream: 'stderr', deltaBase64: Buffer.from(stderr, 'utf8').toString('base64'), capReached: false })
+          await notify('process/exited', { processHandle, exitCode, stdout: '', stdoutCapReached: false, stderr: '', stderrCapReached: false })
+          return
+        }
+        await notify('process/exited', { processHandle, exitCode, stdout, stdoutCapReached: false, stderr, stderrCapReached: false })
+      })().catch(() => {})
+    })
+  }
+  const logCommandClassification = params => {
+    const command = Array.isArray(params?.command) ? params.command.filter(part => typeof part === 'string') : []
+    const executable = command[0]?.replaceAll('\\', '/').split('/').at(-1) ?? ''
+    phoneLog('command request classified', {
+      type: /^(?:git|powershell|pwsh|bash|sh|cat)(?:\.exe)?$/iu.test(executable) ? executable.toLowerCase().replace(/\.exe$/u, '') : 'other',
+      items: command.length,
+      // Feature indicators only; never record shell contents or filenames.
+      images: command.some(part => /ReadAllBytes|ToBase64String|\bbase64\b/iu.test(part)) ? 1 : 0,
+    })
+  }
 
   const service = () => {
     const value = controller()
@@ -171,7 +207,7 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
     releaseTurnSpeed,
     applySelection,
     listModels,
-  } = createCatalogManager({ service, llm, modelMetadata, speed, recorded, pickedBy, phoneLog })
+  } = createCatalogManager({ service, modelController, llm, modelMetadata, speed, recorded, pickedBy, phoneLog })
   // DSH 0.2.1-alpha.3 and later can change a conversation's working directory; the last
   // working-directory/change event wins over the project the conversation started in.
   const directoryOf = session => sessionDetails(session)?.cwd ?? session?.meta?.cwd
@@ -182,7 +218,7 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
       activePermissionProfile: null, approvalPolicy: preset === 'danger-full-access' ? 'never' : 'on-request', approvalsReviewer: 'user', cwd: cwd ?? '',
       initialTurnsPage: null, instructionSources: [], itemsBackwardsCursor: null,
       model: current ? modelKey(current) : 'dsh/default', modelProvider: current?.provider ?? 'dsh',
-      multiAgentMode: 'explicitRequestOnly', reasoningEffort: current?.reasoningEffort ?? null, runtimeWorkspaceRoots: cwd ? [cwd] : [],
+      multiAgentMode: 'explicitRequestOnly', reasoningEffort: current?.provider === 'openai-codex' && current.reasoningEffort === 'off' ? 'none' : current?.reasoningEffort ?? null, runtimeWorkspaceRoots: cwd ? [cwd] : [],
       sandbox: sandboxFor(preset, cwd), serviceTier: shownTier(agent?.session), turnsBackwardsCursor: null,
     }
   }
@@ -661,23 +697,29 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
 
   /** Conversations the phone may see, filtered the way it asks, plus the passages DSH found for a search term. */
   const listed = async (params, signal) => {
+    signal?.throwIfAborted()
     const value = await service().list({}, signal)
+    signal?.throwIfAborted()
     const archived = new Set(workspaces()?.archivedSessionIds ?? [])
     const wantArchived = params?.archived === true
     const excluded = new Set(Array.isArray(params?.excludedThreadIds) ? params.excludedThreadIds : [])
-    const folders = [params?.cwd].flat().filter(entry => typeof entry === 'string')
+    const folders = new Set([params?.cwd].flat().filter(entry => typeof entry === 'string').map(value => folderKey(value)))
     const members = typeof params?.projectId === 'string' ? new Set(workspaceList().find(entry => String(entry.id) === params.projectId)?.sessionIds ?? []) : undefined
     const term = typeof params?.searchTerm === 'string' ? params.searchTerm.trim() : ''
     // DSH searches the messages themselves; a deployment without the search service still matches titles.
     const snippets = new Map()
     if (term !== '') {
-      try { for (const hit of (await service().search({ query: term }, signal)).items ?? []) snippets.set(hit.sessionId, hit.snippet) } catch (error) { trace({ method: 'thread/search:unavailable', reason: String(error?.message ?? error).slice(0, 160) }) /* title matching below still works */ }
+      try { for (const hit of (await service().search({ query: term }, signal)).items ?? []) snippets.set(hit.sessionId, hit.snippet) } catch (error) {
+        signal?.throwIfAborted()
+        if (error?.name === 'AbortError') throw error
+        trace({ method: 'thread/search:unavailable', reason: String(error?.message ?? error).slice(0, 160) }) /* title matching below still works */ }
     }
+    signal?.throwIfAborted()
     const threads = (value.items ?? [])
       .filter(item => item.origin !== 'subagent' && !item.blank && archived.has(item.sessionId) === wantArchived && !excluded.has(item.sessionId)
-        && (folders.length === 0 || folders.includes(item.cwd)) && (members === undefined || members.has(item.sessionId)))
+        && (folders.size === 0 || folders.has(folderKey(item.cwd))) && (members === undefined || members.has(item.sessionId)))
       .map(item => thread({
-        id: item.sessionId, cwd: item.cwd, createdAt: item.updatedAt, updatedAt: item.updatedAt, projectId: projectIdOf(item.sessionId),
+        id: item.sessionId, cwd: item.cwd, createdAt: item.createdAt ?? item.updatedAt, updatedAt: item.updatedAt, projectId: projectIdOf(item.sessionId),
         running: item.running, title: item.projections?.values?.title ?? null,
       }))
     return { threads, snippets }
@@ -730,14 +772,22 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
 
   const phoneConfig = createPhoneConfig(configFile)
 
+  const defaultCodexHome = configFile ? dirname(configFile) : (process.platform === 'win32' ? 'C:\\dsh' : '/dsh')
+  const defaultConfigPath = configFile || (process.platform === 'win32' ? 'C:\\dsh\\config.toml' : '/dsh/config.toml')
+
   const methods = {
     initialize: () => ({
-      codexHome: '', platformFamily: process.platform === 'win32' ? 'windows' : 'unix',
+      codexHome: defaultCodexHome, platformFamily: process.platform === 'win32' ? 'windows' : 'unix',
       platformOs: ({ darwin: 'macos', win32: 'windows' })[process.platform] ?? process.platform, userAgent: appServerUserAgent,
     }),
+    ping: () => ({}),
+    // Host-owned OAuth tokens are never exported to remote clients; report authenticated host status only.
+    getAuthStatus: () => ({ authMethod: 'chatgpt', authToken: null, requiresOpenaiAuth: false }),
     'account/read': async () => ({ account: { type: 'chatgpt', email: null, planType: (await usage()?.read?.().catch(() => undefined))?.planType ?? 'unknown' }, requiresOpenaiAuth: false }),
     'modelProvider/capabilities/read': () => ({ imageGeneration: false, namespaceTools: false, webSearch: false }),
+    'modelProvider/list': () => ({ data: [{ id: 'dsh', name: 'DSH', canEdit: false, baseUrl: null, settings: { type: 'openai' } }], defaultProviderId: 'dsh', canChangeDefault: false }),
     'model/list': () => listModels(),
+    'environment/info': () => ({ cwd: workspaceList()[0]?.path ?? null }),
     'configRequirements/read': () => ({ requirements: { allowedSandboxModes: ['workspace-write', 'danger-full-access'], allowedApprovalPolicies: ['on-request', 'never'], allowRemoteControl: true } }),
     'thread/settings/update': async params => {
       const agent = await agentFor(params?.threadId)
@@ -747,39 +797,151 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
       return {}
     },
     'thread/attachment/list': () => ({ data: [], nextCursor: null }),
-    // The phone keeps its defaults (model, effort, speed, permissions) in the host's config and reads them back with config/read.
+    'thread/attachmentOwner/list': () => ({ data: [], nextCursor: null }),
+    'thread/backgroundTerminals/clean': () => ({}),
+    'thread/metadata/update': async (params, { signal } = {}) => ({ thread: (await openThread(params?.threadId, undefined, signal)).thread }),
+    // The phone and Codex Desktop keep their defaults (model, effort, speed, permissions) in the host's config and read them back with config/read.
     'config/batchWrite': params => {
       phoneConfig.write(params?.edits)
-      return { status: 'ok', version: '1', filePath: process.platform === 'win32' ? 'C:\dsh\config.toml' : '/dsh/config.toml', overriddenMetadata: null }
+      return { status: 'ok', version: '1', filePath: defaultConfigPath, overriddenMetadata: null }
+    },
+    'config/value/write': params => {
+      if (typeof params?.keyPath === 'string' && params.keyPath !== '') {
+        phoneConfig.write([{ keyPath: params.keyPath, value: params.value, mergeStrategy: params.mergeStrategy ?? 'replace' }])
+      }
+      return { status: 'ok', version: '1', filePath: defaultConfigPath, overriddenMetadata: null }
     },
     // Arbitrary host commands bypass DSH's sandbox and approvals, so they stay off.
-    // Only read-only git inside a conversation folder, for the phone's changes view; nothing else runs.
+    // Only home-directory probes, in-memory staged image I/O, and read-only git inside a conversation folder are answered.
     'command/exec': async (params, { notify, signal }) => {
-      const command = Array.isArray(params?.command) ? params.command.filter(part => typeof part === 'string') : []
-      const executable = command[0]?.replaceAll('\\', '/').split('/').at(-1) ?? ''
-      phoneLog('command request classified', {
-        type: /^(?:git|powershell|pwsh|bash|sh)(?:\.exe)?$/iu.test(executable) ? executable.toLowerCase().replace(/\.exe$/u, '') : 'other',
-        items: command.length,
-        // Feature indicators only; never record shell contents or filenames.
-        images: command.some(part => /ReadAllBytes|ToBase64String|\bbase64\b/iu.test(part)) ? 1 : 0,
-      })
+      logCommandClassification(params)
       const home = homeFolderAnswer(params?.command)
       if (home !== undefined) return home
       const folders = await conversationFolders()
-      try { return phoneGitProbe(params?.command) ? await runPhoneGitProbe(params, { folders, notify, signal }) : await runGit(params, { folders }) } catch (error) {
+      try {
+        if (phoneGitProbe(params?.command)) return await runPhoneGitProbe(params, { folders, notify, signal })
+        if (!params?.tty && !params?.streamStdin && params?.streamStdoutStderr && typeof params?.processId === 'string' && params.processId) {
+          const result = await runGit({ ...params, streamStdoutStderr: false }, { folders })
+          if (result.stdout.length > 0) await notify('command/exec/outputDelta', { processId: params.processId, stream: 'stdout', deltaBase64: Buffer.from(result.stdout, 'utf8').toString('base64'), capReached: false })
+          if (result.stderr.length > 0) await notify('command/exec/outputDelta', { processId: params.processId, stream: 'stderr', deltaBase64: Buffer.from(result.stderr, 'utf8').toString('base64'), capReached: false })
+          return { exitCode: result.exitCode, stdout: '', stderr: '' }
+        }
+        return await runGit(params, { folders })
+      } catch (error) {
         phoneLog('command request refused', { code: error?.code ?? error?.name }, 'warn')
         trace({ method: 'command/exec:refused', reason: String(error?.message).slice(0, 80), command: Array.isArray(params?.command) ? params.command.slice(0, 3).map(part => String(part).slice(0, 40)) : null })
         throw new RpcError(-32600, error?.code === 'not-allowed' ? `Not available on a DSH host: ${error.message}` : 'Could not run the command')
       }
     },
+    'command/exec/write': () => ({}),
+    'command/exec/resize': () => ({}),
+    'command/exec/terminate': () => ({}),
+    'process/spawn': async (params, { notify, signal }) => {
+      const processHandle = typeof params?.processHandle === 'string' && params.processHandle !== '' ? params.processHandle : ''
+      if (!processHandle) throw invalidParams('processHandle is required')
+      logCommandClassification(params)
+      if (params?.tty) throw new RpcError(-32600, 'Not available on a DSH host: interactive terminals are not available')
+      const command = Array.isArray(params?.command) ? params.command : []
+      const streaming = params?.streamStdoutStderr !== false
+      // Codex Desktop on Unix hosts streams staged attachment writes (>= 64 KiB) and reads through fixed cat invocations.
+      // Keep them strictly in memory inside imageUploads without spawning a shell or touching the host filesystem.
+      if (command.length === 5 && command[0] === '/bin/sh' && command[1] === '-c' && command[2] === 'exec cat > "$1"' && command[3] === 'sh' && typeof command[4] === 'string' && imageUploads.canStage(notify, command[4])) {
+        discardStdinUpload(processHandle)
+        const timer = setTimeout(() => {
+          const expired = discardStdinUpload(processHandle)
+          if (expired) emitProcessResult(expired.notify, processHandle, { exitCode: 1, stderr: 'Staged image upload timed out' }, expired.streamStdoutStderr)
+        }, 60_000)
+        timer.unref?.()
+        stdinUploads.set(processHandle, { notify, path: command[4], chunks: [], bytes: 0, overflowed: false, streamStdoutStderr: streaming, timer })
+        return {}
+      }
+      if (command.length === 2 && command[0] === 'cat' && typeof command[1] === 'string' && imageUploads.has(notify, command[1])) {
+        const data = imageUploads.readBytes(notify, command[1])
+        setImmediate(() => {
+          void (async () => {
+            if (streaming && data.length > 0) await notify('process/outputDelta', { processHandle, stream: 'stdout', deltaBase64: data.toString('base64'), capReached: false })
+            await notify('process/exited', { processHandle, exitCode: 0, stdout: streaming ? '' : data.toString('utf8'), stdoutCapReached: false, stderr: '', stderrCapReached: false })
+          })().catch(() => {})
+        })
+        return {}
+      }
+      const home = homeFolderAnswer(params?.command)
+      if (home !== undefined) {
+        emitProcessResult(notify, processHandle, home, streaming)
+        return {}
+      }
+      const folders = await conversationFolders()
+      try {
+        const gitParams = { ...params, tty: false, streamStdin: false, streamStdoutStderr: false }
+        const result = phoneGitProbe(params?.command)
+          ? await runPhoneGitProbe(gitParams, { folders, notify, signal })
+          : await runGit(gitParams, { folders })
+        emitProcessResult(notify, processHandle, result, streaming)
+        return {}
+      } catch (error) {
+        phoneLog('command request refused', { code: error?.code ?? error?.name }, 'warn')
+        trace({ method: 'process/spawn:refused', reason: String(error?.message).slice(0, 80), command: Array.isArray(params?.command) ? params.command.slice(0, 3).map(part => String(part).slice(0, 40)) : null })
+        throw new RpcError(-32600, error?.code === 'not-allowed' ? `Not available on a DSH host: ${error.message}` : 'Could not run the command')
+      }
+    },
+    'process/writeStdin': params => {
+      const handle = typeof params?.processHandle === 'string' ? params.processHandle : ''
+      const upload = stdinUploads.get(handle)
+      if (!upload) return {}
+      if (typeof params?.deltaBase64 === 'string' && params.deltaBase64.length > 0) {
+        if (params.deltaBase64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/u.test(params.deltaBase64)) {
+          upload.overflowed = true
+        } else {
+          const chunk = Buffer.from(params.deltaBase64, 'base64')
+          if (upload.bytes + chunk.length > 20 * 1024 * 1024) upload.overflowed = true
+          else if (!upload.overflowed) { upload.chunks.push(chunk); upload.bytes += chunk.length }
+        }
+      }
+      if (params?.closeStdin === true) {
+        discardStdinUpload(handle)
+        try {
+          if (upload.overflowed) throw new Error('The image upload must contain valid base64 and be at most 20 MiB')
+          imageUploads.writeBytes(upload.notify, { path: upload.path, data: Buffer.concat(upload.chunks, upload.bytes) })
+          emitProcessResult(upload.notify, handle, { exitCode: 0 }, upload.streamStdoutStderr)
+        } catch (error) {
+          emitProcessResult(upload.notify, handle, { exitCode: 1, stderr: String(error?.message ?? 'Invalid image upload').slice(0, 200) }, upload.streamStdoutStderr)
+        }
+      }
+      return {}
+    },
+    'process/resizePty': () => ({}),
+    'process/kill': params => {
+      const handle = typeof params?.processHandle === 'string' ? params.processHandle : ''
+      const upload = handle ? discardStdinUpload(handle) : undefined
+      if (upload) emitProcessResult(upload.notify, handle, { exitCode: 137 }, upload.streamStdoutStderr)
+      return {}
+    },
+    'mcpServerStatus/list': () => ({ data: [], nextCursor: null }),
+    'mcpServer/event/stream/stop': () => ({}),
+    'app/list': () => ({ data: [], nextCursor: null }),
+    'app/installed': () => ({ apps: [] }),
+    'app/read': params => ({ apps: [], missingAppIds: Array.isArray(params?.appIds) ? [...new Set(params.appIds.filter(id => typeof id === 'string'))] : [] }),
+    'plugin/list': () => ({ marketplaces: [], marketplaceLoadErrors: [], featuredPluginIds: [] }),
     'plugin/installed': () => ({ marketplaceLoadErrors: [], marketplaces: [] }),
+    'hooks/list': params => ({
+      data: (Array.isArray(params?.cwds) && params.cwds.length > 0 ? params.cwds : [workspaceList()[0]?.path ?? ''])
+        .filter(cwd => typeof cwd === 'string')
+        .map(cwd => ({ cwd, hooks: [], warnings: [], errors: [] })),
+    }),
     // The app prepares a working folder before a new chat; sessions here use DSH's own folders, so nothing is created.
     'fs/createDirectory': () => ({}),
+    'fs/createUniqueDirectory': params => ({
+      path: typeof params?.path === 'string' && params.path ? params.path : (process.platform === 'win32' ? 'C:\\dsh\\tmp' : '/tmp/codex'),
+      subdirectoriesCreated: false,
+    }),
     'fs/writeFile': (params, { notify, signal }) => {
       signal?.throwIfAborted()
       return imageUploads.write(notify, params ?? {})
     },
     'fs/readFile': (params, { notify }) => imageUploads.read(notify, params?.path),
+    'fs/remove': (params, { notify } = {}) => imageUploads.remove(notify, params?.path),
+    'fs/watch': params => ({ path: typeof params?.path === 'string' && params.path !== '' ? params.path : (workspaceList()[0]?.path ?? defaultCodexHome) }),
+    'fs/unwatch': () => ({}),
     'fs/getMetadata': (params, { notify } = {}) => imageUploads.metadata(notify, params?.path) ?? realMetadata(params?.path) ?? ({ isDirectory: true, isFile: false, isSymlink: false, createdAtMs: Date.now(), modifiedAtMs: Date.now() }),
     'fs/readDirectory': params => ({ entries: readFolder(params?.path) }),
     'collaborationMode/list': () => ({ data: [] }),
@@ -813,11 +975,45 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
     'thread/realtime/appendSpeech': params => { realtimeVoice?.appendSpeech(params?.threadId, params?.text); return {} },
     'permissionProfile/list': () => ({ data: [], nextCursor: null }),
     'threadSection/list': () => ({ data: [], nextCursor: null }),
-    'thread/goal/get': () => ({ goal: null }),
+    'thread/goal/get': params => ({ goal: goals.get(params?.threadId) ?? null }),
+    'thread/goal/set': params => {
+      const id = typeof params?.threadId === 'string' && params.threadId !== '' ? params.threadId : ''
+      if (!id) throw invalidParams('threadId is required')
+      const now = seconds(Date.now())
+      const prior = goals.get(id)
+      const goal = {
+        threadId: id,
+        objective: typeof params?.objective === 'string' ? params.objective : (prior?.objective ?? ''),
+        status: typeof params?.status === 'string' ? params.status : (prior?.status ?? 'active'),
+        tokenBudget: params?.tokenBudget === undefined ? (prior?.tokenBudget ?? null) : params.tokenBudget,
+        tokensUsed: prior?.tokensUsed ?? 0,
+        timeUsedSeconds: prior?.timeUsedSeconds ?? 0,
+        createdAt: prior?.createdAt ?? now,
+        updatedAt: now,
+      }
+      goals.set(id, goal)
+      if (goals.size > 500) goals.delete(goals.keys().next().value)
+      emit(id, 'thread/goal/updated', { threadId: id, turnId: active.get(id)?.turn.id ?? null, goal })
+      return { goal }
+    },
+    'thread/goal/clear': params => {
+      const id = typeof params?.threadId === 'string' ? params.threadId : ''
+      const cleared = goals.delete(id)
+      if (cleared) emit(id, 'thread/goal/cleared', { threadId: id })
+      return { cleared }
+    },
     'experimentalFeature/list': () => ({ data: [], nextCursor: null }),
     'config/read': () => ({ config: phoneConfig.read(), origins: {}, layers: null }),
     'thread/loaded/list': () => ({ data: [...subscribers.keys()], nextCursor: null }),
-    'thread/unsubscribe': () => ({ status: 'notSubscribed' }),
+    'thread/unsubscribe': ({ threadId }, { notify } = {}) => {
+      const set = subscribers.get(threadId)
+      if (!notify || !set?.delete(notify)) return { status: 'notSubscribed' }
+      if (!set.size) subscribers.delete(threadId)
+      const opened = openedBy.get(notify.clientId)
+      opened?.delete(threadId)
+      if (!opened?.size) openedBy.delete(notify.clientId)
+      return { status: 'unsubscribed' }
+    },
     'thread/list': async (params, { signal }) => {
       const { threads, snippets } = await listed(params, signal)
       return page(threads.filter(entry => matches(entry, params?.searchTerm, snippets)), params)
@@ -829,6 +1025,28 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
       const { threads, snippets } = await listed(params, signal)
       const hits = threads.filter(entry => matches(entry, term, snippets)).map(entry => ({ thread: entry, snippet: snippets.get(entry.id) ?? entry.name ?? entry.preview }))
       return page(hits, params)
+    },
+    'thread/search/stream': async (params, context) => {
+      const { notify, signal } = context
+      const id = params?.requestId ?? Symbol()
+      const pending = threadSearches.get(notify) ?? new Map()
+      threadSearches.set(notify, pending)
+      pending.get(id)?.abort()
+      const controller = new AbortController()
+      pending.set(id, controller)
+      const combined = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal
+      try {
+        const result = await methods['thread/search'](params, { signal: combined })
+        combined.throwIfAborted()
+        return result
+      } finally {
+        if (pending.get(id) === controller) pending.delete(id)
+        if (!pending.size && threadSearches.get(notify) === pending) threadSearches.delete(notify)
+      }
+    },
+    'thread/search/stream/cancel': (params, { notify } = {}) => {
+      threadSearches.get(notify)?.get(params?.requestId)?.abort()
+      return {}
     },
     // Matches inside one conversation, so the phone can jump to the message.
     'thread/searchOccurrences': async params => {
@@ -854,7 +1072,7 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
       return { project: projectOf(list[index], index) }
     },
     // The same personal usage figures the official /usage dashboard shows, from the account's usage profile.
-    'account/usage/read': async () => {
+    'account/usage/read': async params => {
       const profile = await usageProfile()?.read?.().catch(() => undefined)
       const known = profile && profile.available !== false ? profile : undefined
       return {
@@ -863,6 +1081,7 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
           currentStreakDays: known?.currentStreakDays ?? null, longestStreakDays: known?.longestStreakDays ?? null,
         },
         dailyUsageBuckets: known ? known.days.map(day => ({ startDate: day.date, tokens: day.tokens })) : null,
+        ...(params?.threadId !== undefined ? { threadUsage: null } : {}),
       }
     },
     'currentTime/read': () => ({ currentTimeAt: seconds(Date.now()) }),
@@ -911,6 +1130,18 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
       try { await registry.archiveSession(id, { stopActivity: true }) } catch { throw notFound(id) }
       releaseTurnSpeed(active.get(id))
       active.delete(id)
+      return {}
+    },
+    'thread/delete': async params => {
+      const registry = workspaces()
+      if (!registry) throw new RpcError(-32603, 'DSH archive is unavailable in this profile')
+      const id = params?.threadId
+      try { await registry.archiveSession(id, { stopActivity: true }) } catch { throw notFound(id) }
+      releaseTurnSpeed(active.get(id))
+      active.delete(id)
+      queues.delete(id)
+      goals.delete(id)
+      emit(id, 'thread/deleted', { threadId: id })
       return {}
     },
     'thread/unarchive': async params => {
@@ -1070,6 +1301,24 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
       if (!active.has(id) && !starting.has(id)) await startQueuedTurn(id, notify, queued.id, { model: params.model, effort: params.effort })
       return { queuedSubmission: queued }
     },
+    'thread/queue/update': (params, { notify }) => {
+      if (!Array.isArray(params?.input)) throw invalidParams('input is required')
+      const id = params?.threadId
+      const launch = starting.get(id)
+      if (launch?.submitted && launch.queued?.id === params?.queuedSubmissionId) throw invalidParams('Queued submission is being accepted')
+      const list = queues.get(id) ?? []
+      const index = list.findIndex(entry => entry.id === params?.queuedSubmissionId)
+      if (index < 0) throw invalidParams('Queued submission not found')
+      const input = resolveInput(params.input, notify)
+      contentOf(input)
+      const updated = { ...list[index], input }
+      const next = [...list]
+      next[index] = updated
+      subscribe(id, notify)
+      queues.set(id, next)
+      emit(id, 'thread/queue/changed', { threadId: id })
+      return { queuedSubmission: updated }
+    },
     'thread/queue/delete': params => {
       const launch = starting.get(params?.threadId)
       if (launch?.submitted && launch.queued?.id === params?.queuedSubmissionId) throw invalidParams('Queued submission is being accepted')
@@ -1111,7 +1360,9 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
   const phoneFor = request => {
     const session = request.agent?.session
     const running = session ? active.get(session.id) : undefined
-    const phone = session ? [...(subscribers.get(session.id) ?? [])].find(notify => typeof notify.ask === 'function') : undefined
+    const phone = session
+      ? [...(subscribers.get(session.id) ?? [])].find(notify => typeof notify.ask === 'function' && !String(notify.clientId ?? '').startsWith('backend_'))
+      : undefined
     return running && phone ? { session, running, phone } : undefined
   }
 
@@ -1132,9 +1383,17 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
     for (;;) {
       const phone = phoneFor(request)?.phone
       if (!phone) throw new RpcError(-32800, 'No phone')
-      try { return await phone.ask(method, params, request.signal) } catch (error) {
+      let resolvedRequestId
+      try {
+        const result = await phone.ask(method, params, request.signal, id => { resolvedRequestId = id })
+        if (resolvedRequestId !== undefined) emit(sessionId, 'serverRequest/resolved', { threadId: sessionId, requestId: resolvedRequestId })
+        return result
+      } catch (error) {
         // Still connected means the phone itself failed the request; only a dropped phone is waited for.
-        if (request.signal?.aborted || !active.has(sessionId) || phoneFor(request)?.phone === phone) throw error
+        if (request.signal?.aborted || !active.has(sessionId) || phoneFor(request)?.phone === phone) {
+          if (resolvedRequestId !== undefined) emit(sessionId, 'serverRequest/resolved', { threadId: sessionId, requestId: resolvedRequestId })
+          throw error
+        }
         trace({ method: `wait:${method}`, session: sessionId })
         if (!phoneFor(request) && !await phoneReturns(sessionId, phoneReturnMs, request.signal)) throw error
       }
@@ -1149,7 +1408,7 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
     const { session, running } = found
     const labels = new Map(request.questions.map(question => [question.id, new Set((question.options ?? []).map(option => option.label))]))
     return askPhone(request, 'item/tool/requestUserInput', {
-      threadId: session.id, turnId: running.turn.id, itemId: request.wait?.callId ?? randomUUID(), isBlocking: true,
+      threadId: session.id, turnId: running.turn.id, itemId: request.wait?.callId ?? randomUUID(), isBlocking: true, autoResolutionMs: null,
       questions: request.questions.map(question => ({
         id: question.id, header: question.header ?? '', question: question.detail ? `${question.question}\n\n${question.detail}` : question.question,
         isOther: true, isSecret: false,
@@ -1199,12 +1458,17 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
     const asked = call && (call.name === 'edit' || call.name === 'write')
       ? askPhone(request, 'item/fileChange/requestApproval', { ...common, reason, grantRoot: null })
       : askPhone(request, 'item/commandExecution/requestApproval', {
-        ...common, command: commandText(session, request), cwd: directoryOf(session) ?? null, reason,
-        commandActions: [], availableDecisions: ['accept', 'decline', 'cancel'],
+        ...common, kind: 'command', environmentId: null, command: commandText(session, request), cwd: directoryOf(session) ?? null, reason,
+        commandActions: [],
       })
     return asked.then(
       answer => {
-        const decision = typeof answer?.decision === 'string' ? answer.decision : ''
+        const rawDecision = answer?.decision
+        const decision = typeof rawDecision === 'string'
+          ? rawDecision
+          : rawDecision && typeof rawDecision === 'object' && ('acceptWithExecpolicyAmendment' in rawDecision || 'applyNetworkPolicyAmendment' in rawDecision)
+            ? 'accept'
+            : ''
         return decision === 'accept' || decision === 'acceptForSession' ? 'allowed-once' : decision === 'cancel' ? 'cancelled' : 'rejected'
       },
       () => next(),
@@ -1361,8 +1625,7 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
     if (!opened) return
     for (const [threadId, at] of opened) {
       if (Date.now() - at > ADOPT_WITHIN_MS) { opened.delete(threadId); continue }
-      const set = subscribers.get(threadId)
-      if (!set) continue
+      const set = subscribers.get(threadId) ?? new Set()
       for (const other of [...set]) if (other !== notify && other.clientId === notify.clientId) set.delete(other)
       if (!set.has(notify)) subscribe(threadId, notify)
     }
@@ -1394,9 +1657,25 @@ export function createDshRemoteControl({ controller, agents, permissions = () =>
   })
   const close = () => {
     closed = true
+    for (const pending of threadSearches.values()) for (const ctl of pending.values()) ctl.abort()
+    threadSearches.clear()
+    openedBy.clear()
+    subscribers.clear()
     for (const running of active.values()) releaseTurnSpeed(running)
+    for (const handle of [...stdinUploads.keys()]) discardStdinUpload(handle)
     imageUploads.clear()
     realtimeVoice?.closeAll()
   }
-  return { methods, desktopVoice, onSessionEvent, onStream, onApproval, onQuestion, adopt, clearUploads: imageUploads.clear, close, forget: notify => { for (const set of subscribers.values()) set.delete(notify) } }
+  return {
+    methods, desktopVoice, onSessionEvent, onStream, onApproval, onQuestion, adopt, clearUploads: imageUploads.clear, close,
+    forget: notify => {
+      for (const ctl of threadSearches.get(notify)?.values() ?? []) ctl.abort()
+      threadSearches.delete(notify)
+      for (const [threadId, set] of subscribers) {
+        set.delete(notify)
+        if (!set.size) subscribers.delete(threadId)
+      }
+      for (const [handle, entry] of [...stdinUploads]) if (entry.notify === notify) discardStdinUpload(handle)
+    },
+  }
 }

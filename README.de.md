@@ -25,6 +25,14 @@ Melde dich mit ChatGPT Plus / Pro an, um GPT-6 und andere Codex-Modelle, Konting
 > [!NOTE]
 > **Wartungsfrequenz**: Da der Maintainer GPT / Codex im Alltag kaum noch nutzt, werden reguläre Updates und neue Funktionen seltener erscheinen (wichtige Kompatibilitäts- und Fehlerbehebungen erfolgen weiterhin nach Bedarf). Pull Requests sind willkommen.
 
+## Neu in dieser Version · v3.5.0
+
+- Lege die Standard-Denkstufe je Modell und die im Eingabefeld sichtbaren Stufen getrennt fest. Du kannst mehrere Einträge markieren und das Menü mit Esc schließen. Die manuelle Auswahl im Gespräch hat Vorrang.
+- Neben dem Eingabefeld siehst du Verbindungsstatus, Wartezeiten, Teilaufgaben und Cloud-Komprimierung. Sortiere Referenzbilder unter Mehr in der Bildansicht. Wähle mit Umschalt mehrere Objekte zum Ausrichten aus oder arbeite mit einem früheren Stand weiter.
+- Skydive für Windows ist standardmäßig aus. Prüfe zuerst den Status. Aufgaben und Fensteraufnahmen erfordern eine ausdrückliche Freigabe. Aufgaben können den gesamten Desktop steuern und ChatGPT-Kontingent verbrauchen.
+
+[Änderungsprotokoll](CHANGELOG.md#v350-de) · [GitHub Release](https://github.com/WSL043/dsh-codex-subscription/releases/tag/v3.5.0)
+
 <a id="highlights"></a>
 
 ## Highlights
@@ -35,7 +43,7 @@ Melde dich mit ChatGPT Plus / Pro an, um GPT-6 und andere Codex-Modelle, Konting
 | **Konten und Kontingent verwalten** | Wechsle zwischen Konten, sieh das Kontingent für kurze Zeitfenster und die Woche, Credits und Zurücksetzungen ein; sieh den Nutzungsverlauf und optionale Kontingentwarnungen im Eingabefeld. |
 | **Bilder erstellen und bearbeiten** | Generiere Bilder, markiere Bereiche zur Bearbeitung oder zeichne manuell und mit dem Agent auf einer bearbeitbaren Skizzentafel. [Beispiele →](#images-and-sketching) |
 | **Mit dem Smartphone fortfahren** | Kopple die ChatGPT-Mobil-App, um DSH auf diesem Computer zu steuern. DeepSeek und andere DSH-Modelle funktionieren ebenfalls. [Beta, standardmäßig deaktiviert →](#phone-remote-control-beta) |
-| **Verbundene Apps verwenden** | Lass DSH-Modelle Apps verwenden, die in ChatGPT verbunden sind, darunter GitHub, Gmail, Drive und Calendar; Schreibfreigaben richten sich nach den Berechtigungen der aktuellen DSH-Sitzung. |
+| **Verbundene Apps verwenden** | Lass DSH-Modelle Apps verwenden, die in ChatGPT verbunden sind, darunter GitHub, Gmail, Drive und Calendar (standardmäßig deaktiviert, optional mit fest zugeordnetem Konto; Schreibfreigaben richten sich nach dem gewählten Modus und den Berechtigungen der aktuellen DSH-Sitzung). |
 
 Modelle und Kontingent hängen davon ab, was dein Konto zurückgibt. [Vollständige Funktionsliste →](#all-features)
 
@@ -68,7 +76,7 @@ Die Node.js-Anforderungen für CLI und Web findest du in der [offiziellen DSH-An
 2. Füge diesen Paketnamen einschließlich Version in das Feld **Paketname oder Adresse** ein:
 
    ```text
-   dsh-codex-subscription@3.2.39
+   dsh-codex-subscription@3.5.0
    ```
 
 3. Klicke auf **Installieren** und warte, bis der Vorgang abgeschlossen ist. Folge den Anweisungen auf der Seite; speichere deine Arbeit, bevor du neu startest, falls du dazu aufgefordert wirst.
@@ -85,7 +93,7 @@ Warum die Version angegeben ist: Auf der Plugin-Seite von DSH werden nur Version
 <summary>Installation über das Terminal (mit einem vorhandenen dsh-Befehl)</summary>
 
 ```sh
-dsh plugin --profile web add dsh-codex-subscription@3.2.39
+dsh plugin --profile web add dsh-codex-subscription@3.5.0
 ```
 
 Folge den Anweisungen zum Neustart und melde dich anschließend unter **Einstellungen → Codex** an. Sowohl die Plugins-Seite als auch das Terminal verwenden die Installationsverwaltung von DSH.
@@ -98,7 +106,7 @@ Folge den Anweisungen zum Neustart und melde dich anschließend unter **Einstell
 Melde dich an und wähle in Web ein Codex-Modell aus. Installiere anschließend dasselbe Plugin im Headless-Profil:
 
 ```sh
-dsh plugin --profile headless add dsh-codex-subscription@3.2.39
+dsh plugin --profile headless add dsh-codex-subscription@3.5.0
 dsh --profile headless "Reply with only the word: ok"
 ```
 
@@ -134,12 +142,12 @@ Lege nach der Anmeldung unter **Einstellungen → Codex → Modelle** Standardmo
 | Einstellungsreiter | Funktion |
 | --- | --- |
 | **Start** | Anmeldung und Konten, Schalter für jede Funktion, Abonnementkontingent, Kontingentanzeige und Warnmeldungen |
-| **Modelle** | Standardmodell, Standardaufwand für Überlegungen und Modellliste, Antwortstil; die eingeklappte Gruppe „Erweitert“ enthält Kontextlänge, Wiederholungsversuche, Verbindungsmodus, Cloud-Komprimierung und das Prüfmodell |
-| **Web & Tools** | Hauptschalter für andere Modelle, Suchquelle, ChatGPT-Konnektoren und offizielle Codex-Teilaufgaben |
+| **Modelle** | Standardmodell, Standardaufwand für Überlegungen und Modellliste, Antwortstil, benutzerdefinierte Anweisungen und Zusammenfassung der Überlegungen; die eingeklappte Gruppe „Erweitert“ enthält Kontextlänge, Wiederholungsversuche, Verbindungsmodus, Cloud-Komprimierung und das Prüfmodell |
+| **Web & Tools** | Hauptschalter für andere Modelle, Suchquelle, geordnetes Lesen von Webseiten, ChatGPT-Konnektoren, Skydive auf Mac und Windows und offizielle Codex-Teilaufgaben |
 | **Erstellen** | Bildgenerierung, Bildbearbeitung, @image im Eingabefeld, Bildbetrachter, Skizzentafel und Zeichnen durch den Agent |
 | **Telefon & mehr** | Fernsteuerung per Smartphone, experimentelle Sprachanrufe, lokaler Cache und Supportdiagnose |
 
-Die Sprachunterhaltung ist standardmäßig deaktiviert. Aktiviere sie unter **Telefon & mehr** und starte dann einen Anruf über das Eingabefeld. Wenn ein natives Fenster, auch unter Linux, WebRTC nicht unterstützt, bietet DSH an, dieselbe Unterhaltung in einem Browser fortzusetzen. Sprachbeispiele bleiben verfügbar, und dein bestehendes Abo wird ohne API-Schlüssel verwendet.
+Die Sprachunterhaltung ist standardmäßig deaktiviert. Aktiviere sie unter **Telefon & mehr** und starte dann einen Anruf über das Eingabefeld (mit natürlichem gesprochenem Auflegen). Unter Linux ermöglicht die Installation der GStreamer-WebRTC- und PulseAudio-/PipeWire-Abhängigkeiten direkte native Desktop-Anrufe; wenn ein natives Fenster WebRTC nicht unterstützt, bietet DSH an, dieselbe Unterhaltung in einem Browser fortzusetzen. Sprachbeispiele bleiben verfügbar, und dein bestehendes Abo wird ohne API-Schlüssel verwendet.
 
 **Modellbewusster Kontext** orientiert sich am Modellverzeichnis deines Kontos; beim Aktualisieren bleibt dein nicht gespeicherter Entwurf erhalten. In den Einstellungen wird das Rohfenster angezeigt; bei den Unterhaltungsbudgets wird anhand des offiziellen Prozentsatzes (5 %, falls nicht angegeben) ein Puffer reserviert. Anschließend verwaltet DSH Ausgabereserven und die Komprimierung. Manuelles Abziehen ist nicht nötig. Kontingentgruppen verwenden die vom Backend bereitgestellten Werte, einschließlich separater Kontingente wie Spark.
 
@@ -164,9 +172,15 @@ Die Tafel unterstützt Ebenen, native Kurven, Pinsel, Verläufe, Weichzeichnen, 
 <details>
 <summary>Beispiel für eine Zeichnung des Agents: Wal-Mädchen</summary>
 
-Die Agents haben diese Beispiele auf der Skizzentafel mit nativen, bearbeitbaren Strichen gezeichnet, ohne Bildgenerierung aufzurufen. Für alle drei wurden dieselbe Referenz und dieselben grundlegenden Zeichentools verwendet. Es handelt sich um einzelne Durchläufe mit unterschiedlichen Aufwandsstufen und Laufzeiten.
+Die Agents haben diese Beispiele auf der Skizzentafel mit nativen, bearbeitbaren Strichen gezeichnet, ohne Bildgenerierung aufzurufen. Für alle Durchläufe wurden dieselbe Referenz und dieselben grundlegenden Zeichentools verwendet. Es handelt sich um einzelne Durchläufe mit unterschiedlichen Aufwandsstufen und Laufzeiten.
 
 <p align="center"><b>Referenzbild</b><br><img src="docs/assets/sketch-niang-reference.webp" width="320" alt="Originales Referenzbild des Wal-Mädchens"></p>
+
+<table>
+<tr><th width="50%">GPT-6.3-Astra</th><th width="50%">DeepSeek-V4.1-Flash-1214</th></tr>
+<tr><td><img src="docs/assets/sketch-niang-astra-6-3.png" width="320" alt="Zeichnung des Wal-Mädchens von GPT-6.3-Astra auf der Skizzenfläche"></td><td><img src="docs/assets/sketch-niang-deepseek-v4-1-flash-1214.png" width="320" alt="Zeichnung des Wal-Mädchens von DeepSeek-V4.1-Flash-1214 auf der Skizzenfläche"></td></tr>
+<tr><td>Mittel · 14 Min. 1 Sek.<br>497 Striche</td><td>Hoch · 23 Min. 21 Sek.<br>1.044 Striche</td></tr>
+</table>
 
 <table>
 <tr><th width="33%">GPT-6-Astra</th><th width="33%">GPT-6.1-Sol</th><th width="33%">DeepSeek Flash</th></tr>
@@ -216,24 +230,30 @@ Der Modellzugriff und das Kontingent hängen von deinem Konto ab.
 
 Wähle das Modell passend zur Aufgabe, die Denkstufe nach dem Analysebedarf und die Geschwindigkeit nach den verfügbaren Modi. Die Ausführlichkeit steuert den gewünschten Detailgrad. Unter **Web & Tools** findet die Suche neue Seiten und das Lesen öffnet eine bekannte URL.
 
+Änderungen an Geschwindigkeit und Antwortdetails im Eingabefeld oder Modellmenü gelten nur für die jeweilige Unterhaltung. Die Plugin-Einstellungen legen Standardwerte für neue Unterhaltungen fest; bestehende Unterhaltungen behalten ihre Werte, sofern nicht **Standard folgen** gewählt wird. Ein Codex-Abo-Subagent übernimmt die effektive Geschwindigkeit der übergeordneten Unterhaltung oder fällt auf Standard zurück, falls das untergeordnete Modell diese Stufe nicht unterstützt.
+
+Der automatische Kontowechsel ist **standardmäßig deaktiviert**. Wenn mehrere ChatGPT-Konten gespeichert sind, kannst du **Bei Fehlern Konto wechseln** aktivieren, um nach erschöpftem Kontingent oder wiederholten Kapazitätsfehlern automatisch fortzufahren. Dabei wird das aktive Konto für künftige Anfragen gewechselt, während laufende Anfragen abgeschlossen werden – mit höchstens drei Wiederholungsversuchen pro Schritt (maximal einem auf demselben Konto).
+
 | Funktion | Möglichkeiten | Verfügbarkeit / Einrichtung |
 | --- | --- | --- |
 | **Abo-Anmeldung** | Melde dich bei ChatGPT an und nutze Codex-Abo-Modelle ohne API-Schlüssel | Für normale Chats ist keine Codex-CLI erforderlich |
 | **Modellsynchronisierung** | Verfügbare Modelle und Überlegungsstufen aus deinem Konto abrufen, mit manueller Aktualisierung; der zuletzt erfolgreich abgerufene Katalog wird lokal pro Konto gespeichert und bleibt während der Hintergrundaktualisierung nach einem Neustart verfügbar; er ist 24 Stunden gültig; bei Modellen, deren Auslauf bevorsteht, wird das Auslaufdatum neben dem Modellnamen angezeigt, ohne automatisch deine Auswahl zu ändern | Neue Modelle werden angezeigt, sobald dein Konto sie anbietet; der Kontokatalog ist die einzige Quelle. Daher werden keine Modelle angezeigt, wenn du abgemeldet bist oder weder ein Abruf aus der Ferne noch ein gültiger Cache verfügbar ist |
 | **Modellliste** | Auf der Seite „Modelle“ einzelne Modelle in der Modellauswahl des Eingabefelds ein- oder ausblenden; im Auswahlfeld bleiben die eigenen Modellbezeichnungen von DSH erhalten (z. B. das Kennzeichen für neue Modelle) | Nur Anzeige; ausgewählte Modelle und Anfragen funktionieren weiterhin |
-| **Modellmenü im Eingabefeld** | Ergänzt Tempo und Antwortdetails im DSH-Modellmenü und gibt den Platz bei einem Konflikt frei. | Unter Modelle einstellbar. Die gespeicherte Auswahl bleibt erhalten. |
-| **Eingabevorschläge (Beta)** | Nach einer vollständigen Antwort kann das leere Eingabefeld eine Folgenachricht vorschlagen. Tab übernimmt sie in einen bearbeitbaren Entwurf. | Unter Modelle standardmäßig aus. Verfügbar für unterstützte Codex-Modelle mit freigeschalteten Vorschlägen. Anfragen können das Kontingent belasten. |
+| **Modellmenü im Eingabefeld** | Ergänzt Tempo und Antwortdetails über die nativen Erweiterungsslots des DSH-Modellmenüs (die frühere vollständige Ersatzauswahl wurde eingestellt) ohne Konflikte mit anderen Erweiterungen. | Unter Modelle einstellbar. Die gespeicherte Auswahl bleibt erhalten. |
+| **Eingabevorschläge (Beta)** | Nach einer vollständigen Antwort kann das leere Eingabefeld eine Folgenachricht vorschlagen (unter Berücksichtigung dedizierter Vorhersagemodelle und Abtastraten des Backends). Tab übernimmt sie in einen bearbeitbaren Entwurf. | Unter Modelle standardmäßig aus. Verfügbar für unterstützte Codex-Modelle mit freigeschalteten Vorschlägen. Anfragen können das Kontingent belasten. |
 | **Standardmodell** | Auf der Seite „Modelle“ das Modell auswählen, mit dem eine neue Unterhaltung geöffnet wird | Legt die DSH-Einstellung für das Standardmodell fest – dieselbe Einstellung, die auch beim Modellwechsel innerhalb eines Chats geschrieben wird; lösche sie, um dem DSH-Standard zu folgen |
 | **Standardaufwand für Überlegungen** | Auf der Seite „Modelle“ eine Standardstufe für Abo-Modelle auswählen; „Modellstandard“ folgt der Empfehlung des offiziellen Modellkatalogs für jedes Modell | Manuelle Auswahlen haben Vorrang. Nicht unterstützte Stufen fallen auf den gültigen Standard des Modells zurück; bestehende manuelle Auswahlen für Unterhaltungen bleiben erhalten |
 | **Überlegungsstufen** | Im Eingabefeld einen unterstützten Aufwand für Überlegungen auswählen | Die Stufen unterscheiden sich je nach Modell |
-| **Ultra-Denkstufe** | DSH kann unabhängige Arbeit mit einer unterstützten Denkstufe an native Teilaufgaben delegieren. | Verfügbar, wenn Modell und Agentenprofil es zulassen. Ultrafast bezeichnet eine Geschwindigkeitsstufe. |
+| **Ultra-Denkstufe** | Ermöglicht DSH, geeignete unabhängige Arbeit mit einer unterstützten Denkstufe an native Teilaufgaben zu delegieren. | Nur verfügbar, wenn Modell und Agentenprofil es unterstützen. Unabhängig von der Geschwindigkeitsstufe Ultraschnell. |
+| **Persistenter Modus (Experimentell)** | Hält Hauptunterhaltungen bei umfangreichen Aufgaben innerhalb des gesteckten Rahmens kontinuierlich am Arbeiten, Prüfen und Verfeinern, wobei `codex_sleep` bei neuen Benutzernachrichten vorzeitig aufwacht. | In Hauptunterhaltungen verfügbar, wenn der Kontokatalog `persistent` für GPT-6.3-Astra freischaltet; lange Aufgaben können deutlich mehr Kontingent verbrauchen. |
 | **Geschwindigkeitsstufen** | Unterstützte Modelle zwischen „Standard“ und „Schnell“ umschalten; außerdem „Ultraschnell (Beta)“, wenn der Kontokatalog diese Option anbietet; gekennzeichnet durch ein Blitzsymbol | Standard ist voreingestellt. Schnell und Ultraschnell verbrauchen mehr Kontingent. Die verfügbaren Stufen hängen vom Konto und Modell ab. |
-| **Antwortausführlichkeit** | Kurze, mittellange oder ausführliche Antworten anfordern | Folgt dem Modellstandard, sofern nicht geändert |
-| **Bilddetail für Eingaben** | Für Bilder, die an das Chatmodell gesendet werden, „Niedrig“, „Hoch“, „Original“ oder „Auto“ auswählen | Wirkt sich auf Eingabetokens aus; standardmäßig „Auto“ |
+| **Ausführlichkeit, benutzerdefinierte Anweisungen & Zusammenfassung** | Kurze, mittellange oder ausführliche Antworten anfordern, bis zu 1.500 Zeichen benutzerdefinierte Anweisungen sowie die Detailstufe der Überlegungszusammenfassung festlegen (mit Freigabe auch über `codex_subscription_preferences` anpassbar) | Folgt dem Modellstandard, sofern nicht geändert; benutzerdefinierte Anweisungen gelten pro Durchgang, damit zwischengespeicherte Systempräfixe erhalten bleiben |
+| **Bilddetail für Eingaben** | Für Bilder, die an das Chatmodell gesendet werden, „Niedrig“, „Hoch“, „Original“ oder „Auto“ auswählen, mit sicherer automatischer Anpassung bei Modellen, die `low` oder `original` ablehnen | Wirkt sich auf Eingabetokens aus; standardmäßig „Auto“ |
+| **Native Audioeingabe** | `.wav`-, `.mp3`-, `.m4a`-, `.ogg`-, `.opus`- oder `.webm`-Dateien bei audiofähigen Modellen wie GPT-6.3-Astra direkt als natives `input_audio` anhängen | Bis zu 50 MiB pro Datei und Anfrage (bis zu 8 Audiodateien); nur aktiv, wenn der Modellkatalog `audio` ausweist |
 | **Websuche mit Abo** | Automatisch, Codex oder in DSH registrierte Suchanbieter | Unter Web & Tools einstellbar. Automatisch wählt die Quelle nach Modell. Wenn DSH die Web-Einstellungen teilt, erscheint dieselbe Auswahl im DSH-Plugin für Websuche und Abruf. Das Lesen von Seiten bleibt separat. |
-| **Quelle für das Lesen von Webseiten** | Wähle die Quellen und ihre Reihenfolge für bekannte URLs unabhängig von der Suche. | Unter Web & Tools lassen sich HTTP, DeepSeek Fetch API, Codex und weitere registrierte Quellen zeilenweise auswählen. Nach dem ersten Erfolg wird gestoppt. Stop entfernt die gewählte und alle folgenden Zeilen. Manche Quellen sind kostenpflichtig. Abbruch oder verweigerte Berechtigungen beenden die gesamte Kette. |
-| **Umschalter für andere Modelle** | Ein Umschalter verhindert, dass Unterhaltungen mit DeepSeek und anderen Modellen, die nicht von Codex stammen, die Websuche mit Abo, Bildgenerierung und ChatGPT-Konnektoren verwenden | „Einstellungen“ → „Codex-Abonnement“ → „Web & Tools“; standardmäßig aktiviert; Codex-Abo-Modelle sind nicht betroffen; die Fernsteuerung per Smartphone und Sprache werden von dir gestartet und sind nicht betroffen |
-| **Suchumfang** | Live- oder Cache-Suche auswählen, die Suche deaktivieren oder Domains einschränken | Unter „Web & Tools“ einstellbar. Gilt nur für die Suche über das Codex-Abo. |
+| **Quelle für das Lesen von Webseiten** | Lies bekannte URLs in deiner gewählten Reihenfolge unabhängig von der Suche. | Wähle im eigenen Abschnitt unter Web & Tools zeilenweise atomare Quellen wie Codex, HTTP und DeepSeek Fetch API (zusammengesetzte Anbieter sind ausgeschlossen). Die Quellen werden der Reihe nach bis zum ersten Erfolg probiert; nicht aufgeführte Quellen werden nie genutzt. Eine bereits verwendete Quelle tauscht die Positionen; eine ungenutzte ersetzt die Zeile. Die erste Zeile bietet nie Stopp an; Stopp in einer späteren Zeile entfernt diese und alle folgenden Quellen, und die letzte Stopp-Zeile fügt nur ungenutzte Quellen hinzu, bis alle verwendet sind. Manche Quellen sind kostenpflichtig; Abbruch oder verweigerte Berechtigungen beenden die gesamte Kette. Fehlende oder nicht verfügbare Quellen bleiben erhalten und werden markiert. |
+| **Umschalter für andere Modelle** | Ein Umschalter verhindert, dass Unterhaltungen mit DeepSeek und anderen Modellen, die nicht von Codex stammen, die Websuche mit Abo, Bildgenerierung und ChatGPT-Konnektoren verwenden | Einstellungen → Codex → Web & Tools; standardmäßig aktiviert; Codex-Abo-Modelle sind nicht betroffen; die Fernsteuerung per Smartphone und Sprache werden von dir gestartet und sind nicht betroffen |
+| **Suchumfang** | Live-, Index- oder Cache-Suche auswählen, die Suche deaktivieren oder Domains einschränken (serverseitig und lokal) | Unter „Web & Tools“ einstellbar. Gilt nur für die Suche über das Codex-Abo. |
 | **Zeitlimit bei Inaktivität des Streams** | Festlegen, wie lange bei einer Anfrage keine gestreamten Daten eingehen dürfen, bevor sie abgebrochen wird | Standardmäßig 10 Minuten; keine Gesamtfrist für die Antwort |
 | **Kontextbudget** | Standard-, erweiterte oder benutzerdefinierte Budgets pro Modell verwenden | Durch den Modellkatalog begrenzt |
 | **GPT-Reserve** | Das Reservemodell auswählen, sofern dein Konto es anbietet | Experimentell; kein Versprechen auf ein separates Reservekontingent |
@@ -247,11 +267,11 @@ Unter **Start → Abonnementkontingent** stehen Restkontingent und Rücksetzzeit
 
 | Funktion | Was du tun kannst | Verfügbarkeit / Einrichtung |
 | --- | --- | --- |
-| **Mehrere Konten** | Konten hinzufügen, wechseln oder entfernen oder dich von allen Konten abmelden | „Einstellungen“ → „Codex“ → „Start“ |
-| **Kontingentdetails** | Kurz- und Wochenzeiträume, Rücksetzzeiten und separate Kontingentgruppen anzeigen | Es werden nur vom Backend bereitgestellte Zeiträume und Gruppen angezeigt |
-| **Wofür das Kontingent verwendet wurde** | Auf der Kontingentkarte die Aufteilung des Wochenkontingents nach Modell, Oberfläche, Quelle und Auslöser anzeigen | Aus dem offiziellen Nutzungsbericht: ungefähr und möglicherweise ein oder zwei Tage verzögert; wird ausgeblendet, wenn für das Konto kein Bericht vorliegt |
+| **Mehrere Konten** | Konten hinzufügen, wechseln, entfernen oder von allen abmelden; das Kontingent gespeicherter Konten parallel ohne Kontowechsel prüfen, optional mit automatischem Wechsel bei Fehlern | Einstellungen → Codex → Start |
+| **Kontingentdetails** | Kurz- und Wochenzeiträume, wöchentliche ChatPass-Zeitfenster, Rücksetzzeiten, separate Kontingentgruppen sowie Diagnosen zu Geräte- oder Abo-Einschränkungen anzeigen | Es werden nur vom Backend bereitgestellte Zeiträume und Gruppen angezeigt |
+| **Wofür das Kontingent verwendet wurde** | Auf der Kontingentkarte die Aufteilung des Wochen- oder 5-Stunden-Kontingents nach Modell, Oberfläche, Quelle und Auslöser anzeigen | Aus dem offiziellen Nutzungsbericht: ungefähr und möglicherweise ein oder zwei Tage verzögert; wird ausgeblendet, wenn für das Konto kein Bericht vorliegt |
 | **Nutzungsübersicht** | Auf der Kontingentkarte Tokens über die gesamte Nutzungsdauer, den aktivsten Tag, Nutzungsserien, die am häufigsten verwendete Überlegungsstufe und eine tägliche Heatmap für ein halbes Jahr anzeigen | Aus der offiziellen Nutzungsstatistik; wird ausgeblendet, wenn keine vorhanden ist |
-| **Guthaben- und Rücksetzungskarten** | Zusätzliches Guthaben, Ausgabenlimits und verfügbare Rücksetzungskarten anzeigen | Wird angezeigt, wenn diese Informationen für dein Konto zurückgegeben werden |
+| **Guthaben- und Rücksetzungskarten** | Zusätzliches Guthaben (mit Ablaufhinweisen), monatliche Ausgabenlimits in Credits oder USD sowie verfügbare Rücksetzungskarten anzeigen | Wird angezeigt, wenn diese Informationen für dein Konto zurückgegeben werden |
 | **Kontingent im Eingabefeld** | Beim Chatten das verbleibende Kontingent als Prozentwert oder Fortschrittsbalken anzeigen | Standardmäßig deaktiviert; wähle deine Anzeigemethode |
 | **Reichweitenschätzung** | Auf das Kontingent im Eingabefeld zeigen oder klicken, um zu sehen, wann es bei Fortsetzung der jüngsten Nutzung voraussichtlich aufgebraucht wäre | Beta; optionale Schätzung, keine Garantie |
 | **Nutzungshinweise** | Feste, frühzeitige oder benutzerdefinierte Schwellenwerte für kurze und lange Zeiträume verwenden | Standardmäßig bei 20 % Restkontingent; kann deaktiviert werden |
@@ -267,10 +287,10 @@ Erzeuge ein neues Bild oder markiere mit einer Referenz oder einem Kommentar ein
 
 | Funktion | Was du tun kannst | Verfügbarkeit / Einrichtung |
 | --- | --- | --- |
-| **Bildgenerierung** | Mit deinem Abo Bilder generieren und verfügbare Optionen für Anfragemodell und Qualität anpassen; bei Bedarf ein PNG mit transparentem Hintergrund anfordern | Standardmäßig aktiviert, kann deaktiviert werden |
-| **Referenzbildbearbeitung** | Ein Bild mithilfe von Referenzen weiter verfeinern | Standardmäßig aktiviert, kann deaktiviert werden |
+| **Bildgenerierung** | Mit deinem Abo Bilder generieren (standardmäßig GPT Image 2 sowie experimentell 2.5 / 2.6 Flare und Sunburst); bei Bedarf PNGs mit transparentem Hintergrund oder animierte GIFs anfordern | Standardmäßig aktiviert, kann deaktiviert werden; animierte GIFs hängen von der Dienstverfügbarkeit des Kontos ab |
+| **Referenzbildbearbeitung** | Ein Bild mithilfe von Unterhaltungsanhängen oder zulässigen lokalen Referenzen weiter verfeinern oder Einzelbilder/Spritesheets als GIF animieren | Standardmäßig aktiviert, kann deaktiviert werden |
 | **Bilder anzeigen und herunterladen** | Fertige Bilder erscheinen nach der Antwort, ohne dass Tool-Aktivitäten aufgeklappt werden müssen; verifizierte Originale zoomen, verschieben, an das Fenster anpassen und herunterladen | Integrierte Bildanzeige; ältere Bilder haben möglicherweise nur Vorschauen |
-| **Bereichsbearbeitung** | Bereiche markieren, Hinweise hinzufügen und die Bearbeitung mithilfe von Positionsreferenzen fortsetzen | Beim Schließen der Vorschau bleiben die Notizen gespeichert. Zur Eingabe hinzufügen übernimmt Bild und Notizen in einen Entwurf. |
+| **Bereichsmarkierungen & offizielle Viewer-Werkzeuge** | Integrierte Aktionen der Bildanzeige für Hintergrund entfernen, Maskenpinsel Löschen, Seitenverhältnis ändern (1:1 / 3:4 / 9:16 / 4:3 / 16:9) oder nummerierte Markierungen mit Hinweisen nutzen | Beim Schließen der Vorschau bleiben die Notizen gespeichert. Zur Eingabe hinzufügen übernimmt Bild, Maske oder Notizen in einen Entwurf. |
 | **Manuelle Zeichenfläche** | Ein Seitenverhältnis auswählen und mit Stift, Bleistift, Marker und Radierern zeichnen | Beta; Zeichenfläche standardmäßig deaktiviert |
 | **Formen und Text** | Linien, Pfeile, Formen, native Kurven sowie bearbeitbaren Text und Objekte zeichnen | Auf der Skizzenzeichenfläche verfügbar |
 | **Verläufe, Unschärfe, Überblendung und Beschneidung** | Mit linearen oder radialen Verläufen füllen; Unschärfe hinzufügen (Leuchten, Schatten, Dunst), Überblendmodi (Multiplizieren, Negativ multiplizieren, Überlagern, …) und Formbeschneidung auf eine Kontur anwenden; auch Ebenen können einen Überblendmodus haben | Alles bleibt als Eigenschaft bearbeitbar und bleibt beim Verschieben, Skalieren, Erstellen von Entwürfen und Export erhalten; der Agent erhält dieselben Möglichkeiten über SVG-Verläufe, `feGaussianBlur`, `mix-blend-mode` und `clip-path` |
@@ -294,12 +314,14 @@ Die Fernsteuerung verbindet die ChatGPT-App mit dem laufenden DSH. Ein Sprachanr
 | Funktion | Was du tun kannst | Verfügbarkeit / Einrichtung |
 | --- | --- | --- |
 | **Fernsteuerung per Smartphone** | DSH auf deinem Computer über den Codex-Bereich der ChatGPT-App für Mobilgeräte steuern: Unterhaltungen starten, fortsetzen und archivieren, Modell und Berechtigungen wechseln sowie Genehmigungen und Fragen beantworten; DeepSeek und jedes andere DSH-Modell funktionieren | Beta; standardmäßig deaktiviert; Einstellungen → Codex → Telefon & mehr → Fernsteuerung per Smartphone; per QR-Code oder manuellem Code koppeln |
-| **Sprachunterhaltung (Beta)** | Starte einen Anruf im Eingabefeld. Fehlt WebRTC im nativen Fenster, kann der Anruf im Browser laufen. | Unter Telefon & mehr standardmäßig aus. Erlaube bei Bedarf den Zugriff auf das Mikrofon. |
+| **Sprachunterhaltung (Beta)** | Starte ein gesprochenes Gespräch im Eingabefeld mit natürlichem Unterbrechen und Auflegen per Sprache; unterstützt direkte native Linux-Desktop-Anrufe über GStreamer WebRTC oder Browser-Übergabe, falls WebRTC fehlt. | Unter Telefon & mehr standardmäßig aus. Erlaube bei Bedarf den Zugriff auf das Mikrofon. |
+| **Skydive auf dem Mac (Beta)** | Steuert Skydive in ChatGPT für Mac auf dem Host-Mac über einen mitgelieferten, lokal kompilierten Swift-Helfer (prüft die OpenAI Team-ID `2DC432GLL2`), liefert OCR-Text oder begrenzte Fenster-PNGs zurück und gibt Stopp bei Abbruch oder Zeitüberschreitung automatisch weiter. | Nur macOS 26+ (erfordert Xcode Command Line Tools und eine geöffnete ChatGPT-Skydive-Instanz); unter Web & Tools standardmäßig deaktiviert, mit einmaliger DSH-Freigabe pro Aufgabe. |
+| **Windows Skydive (Beta)** | Ein lokal kompiliertes .NET-Programm prüft die App und das leere Eingabefeld. Es liefert Text oder ein Fenster als PNG. | Standardmäßig aus. Nach jeder Freigabe binnen 12 s zu Skydive wechseln. Desktopzugriff und ChatGPT-Kontingent erforderlich. Unklare Ergebnisse manuell prüfen. |
 | **Unabhängige Codex-Teilaufgaben** | Nutze dein Abo für Codex-Teilaufgaben und wähle deren Modell und Überlegungsstufe. | Installiere den Codex-Subagenten über DSH-Plugins. Bereite unter Web & Tools → Unabhängige Teilaufgaben bei Bedarf die CLI vor und wähle Codex (Abo). |
 | **Cloud-Kontextkomprimierung** | Lange Unterhaltungen mit der Codex-Komprimierung fortsetzen und dabei den DSH-Verlauf sowie die native Komprimierung beibehalten | Beta / experimentell; standardmäßig deaktiviert, aktivierte Anfragen verwenden SSE |
 | **WebSocket-Transport** | Verbindungen und Kontextübertragungen experimentell wiederverwenden, mit SSE als Rückfalloption bei Verbindungsfehlern | SSE ist voreingestellt. Anfragen über dem angekündigten WebSocket-Limit wechseln vor dem Senden zu SSE. |
 | **Codex-Prüfer für die automatische Prüfung** | Die automatische Prüfung von DSH bewertet Tool-Aufrufe mit Codex' eigenem Prüfmodell; DSH behält seine Prüfrichtlinie und den Ablauf zum Zulassen oder Ablehnen bei | Beta; standardmäßig deaktiviert, gilt, wenn der Modellkatalog deines Kontos das Modell anbietet |
-| **ChatGPT-Konnektoren** | DeepSeek oder jedes DSH-Modell die Apps nutzen lassen, die du in ChatGPT verbunden hast: GitHub, Gmail, Google Drive, Calendar und mehr; Modelle suchen zuerst und rufen dann auf, und Schreibfreigaben richten sich nach dem gewählten Modus und den Berechtigungen der aktuellen DSH-Sitzung | Standardmäßig deaktiviert, Einstellungen → Codex → Web & Tools → ChatGPT-Konnektoren; verbinde die Apps zuerst in ChatGPT |
+| **ChatGPT-Konnektoren** | DeepSeek oder jedes DSH-Modell die in ChatGPT verbundenen Apps nutzen lassen (GitHub, Gmail, Google Drive, Calendar und mehr), wahlweise über das aktive Konto oder ein fest zugeordnetes gespeichertes Konto; Schreibfreigaben richten sich nach dem gewählten Modus und den Berechtigungen der aktuellen DSH-Sitzung | Standardmäßig deaktiviert, Einstellungen → Codex → Web & Tools → ChatGPT-Konnektoren; verbinde die Apps zuerst in ChatGPT |
 | **Supportdiagnose** | Erstellt einen bereinigten JSON-Bericht, den du kopieren oder herunterladen kannst. | Einstellungen → Codex → Telefon & mehr → Supportdiagnose. |
 | **Bereinigung des Prognose-Caches** | Den lokalen Verlauf der Kontingentprognose prüfen und löschen | Anmeldung, Entwürfe, Originale und gemeinsam genutzte Abhängigkeiten bleiben erhalten |
 
@@ -331,7 +353,7 @@ Suche dieses Plugin auf der DSH-Seite **Plugins** und verwende dort die Aktion z
 <summary>Terminalbefehle</summary>
 
 ```sh
-dsh plugin --profile web update dsh-codex-subscription@3.2.39
+dsh plugin --profile web update dsh-codex-subscription@3.5.0
 ```
 
 Nur ausführen, wenn du deinstallieren möchtest:

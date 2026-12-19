@@ -66,6 +66,27 @@ function classifyLoginFailure(error) {
   return 'provider'
 }
 
+const CONNECTOR_OAUTH_SCOPES = ['api.connectors.read', 'api.connectors.invoke']
+
+export function normalizeCodexAuthorizeUrl(value, { selectAccount = false } = {}) {
+  const checked = assertCodexAuthUrl(value)
+  const url = new URL(checked)
+  if (url.pathname === '/oauth/authorize') {
+    const rawScope = url.searchParams.get('scope')
+    if (typeof rawScope === 'string' && rawScope.trim().length > 0) {
+      const scopes = rawScope.trim().split(/\s+/u)
+      for (const required of CONNECTOR_OAUTH_SCOPES) {
+        if (!scopes.includes(required)) scopes.push(required)
+      }
+      url.searchParams.set('scope', scopes.join(' '))
+    }
+    if (selectAccount && !url.searchParams.has('prompt')) {
+      url.searchParams.set('prompt', 'select_account')
+    }
+  }
+  return url.href
+}
+
 /** Own one host-side login without exposing tokens to the browser client. */
 export class CodexLoginCoordinator {
   #sessions = new Map()
@@ -163,7 +184,7 @@ export class CodexLoginCoordinator {
           session.view = {
             ...session.view,
             phase: 'waiting_browser',
-            authUrl: assertCodexAuthUrl(event.url),
+            authUrl: normalizeCodexAuthorizeUrl(event.url, { selectAccount: label !== undefined }),
             ...(typeof event.instructions === 'string' ? { instructions: event.instructions } : {}),
           }
         } else if (event.type === 'device_code') {
@@ -188,7 +209,9 @@ export class CodexLoginCoordinator {
       .then(() => this.auth.login(interaction, renewId !== undefined ? { renewId } : label === undefined ? {} : { label: label.trim() }))
       .then(async () => {
         if (controller.signal.aborted) return
+        session.view = { id, provider: 'openai-codex', method, phase:'confirming' }
         const status = await this.auth.status()
+        if (controller.signal.aborted) return
         session.view = {
           id,
           provider: 'openai-codex',
@@ -351,5 +374,3 @@ export function createCodexRpcHandler(coordinator, options = {}) {
     }
   }
 }
-
-export const createCodexAuthRpcHandler = createCodexRpcHandler

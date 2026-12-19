@@ -1,8 +1,10 @@
+import { TaskActivity } from './client-task-activity.jsx'
+import { SleepCounter } from './client-sleep.jsx'
 import { useLayoutEffect } from 'react'
 import { createSketchSessionRegistry, createSketchWorkspaceRegistry } from './sketch-session-state.js'
 import { withComposerSession, openComposerSession, createSessionOpeners } from './client-session-compat.js'
 import { ComposerImagePreviews, MessageImagePreviews, IMAGE_PREVIEWS_CSS } from './client-image-previews.jsx'
-import { nativeComposerAttachments, needsSubscriptionImageEnhancement } from './composer-attachment-native.js'
+import { draftModelDirectory, nativeComposerAttachments, needsSubscriptionImageEnhancement } from './composer-attachment-native.js'
 import { imageConversationNode } from './image-conversation-node.js'
 import { CodexImageToolRow, CodexImageOutput } from './client-images.jsx'
 import { ImageWorkspace } from './image-workspace.jsx'
@@ -22,14 +24,14 @@ import { NS, CHANNEL, unwrap } from './client-shared.js'
 import { createSubscriptionRpcClient } from './rpc-contract.js'
 import { CodexComposerQuota } from './client-composer-quota.jsx'
 import { CodexSpeedShortcut } from './client-speed-shortcut.jsx'
-import { CodexModelOptionsOverlay, CodexModelSelect, CodexNativeModelOptions, CodexModelLabel, createModelOptionsMenu } from './client-model-select.jsx'
-import { registerLegacyModelPicker, watchComposerModelPickerConflict } from './client-model-picker-slot.js'
+import { CodexModelOptionsOverlay, CodexNativeModelOptions, CodexModelLabel, createModelOptionsMenu } from './client-model-select.jsx'
+import { registerModelPickerExtensions } from './client-model-picker-slot.js'
 import { quotaUsageController } from './client-quota.jsx'
 import { VoiceCallButton } from './client-voice-call.jsx'
 import { CodexSection, ProjectAction } from './client-section.jsx'
 import { registerSubscriptionSettings, subscriptionSettingsOpener } from './subscription-settings-entry.js'
 import { registerOptionalKeyedSlot, registerOptionalSingleSlot } from './client-optional-slot.js'
-import { createClientIncidentDiagnostics, selectWithDiagnostics } from './client-incident-diagnostics.js'
+import { createClientIncidentDiagnostics } from './client-incident-diagnostics.js'
 import { createHostDiagnostics } from './diagnostic-host.js'
 import { restoreVoiceConversation } from './voice-browser.js'
 import { ComposerPrediction, PREDICTION_CSS } from './client-predictions.jsx'
@@ -42,7 +44,7 @@ export const inject = [
 function ComposerRight(props) {
   const { sessionId, optionsMenu } = props
   useLayoutEffect(() => () => optionsMenu.clearSession(sessionId), [optionsMenu, sessionId])
-  return <><CodexComposerQuota {...props} /><VoiceCallButton {...props} /><CodexSpeedShortcut {...props} /></>
+  return <><TaskActivity key={props.sessionId} {...props} /><SleepCounter {...props} /><CodexComposerQuota {...props} /><VoiceCallButton {...props} /><CodexSpeedShortcut {...props} /></>
 }
 
 export function apply(ctx) {
@@ -154,19 +156,13 @@ export function apply(ctx) {
     const modelDirectories = scope.get('modelDirectories')
     scopedDirectories = modelDirectories
     scope.effect(() => () => { if (scopedDirectories === modelDirectories) scopedDirectories = undefined }, 'codex-subscription: scoped model directories')
-    registerLegacyModelPicker(scope.slots, preference, sessionId => {
+    registerModelPickerExtensions(scope.slots, preference, sessionId => {
       const directory = modelDirectories.directoryFor(sessionId)
       const available = sessions.subagentAddress(sessionId) === undefined
       return {
         sessionId, sessionPreferences, available, directory: directory.store, preference, t, optionsMenu, resolveText: text => ctx.locale.resolveText(text),
-        load: () => { if (available) void directory.load().catch(() => {}) },
-        openPickerTrace: incidents.openPicker,
-        select: async (selection, trace) => available && selectWithDiagnostics(directory, selection, trace),
       }
-    }, CodexModelSelect, CodexNativeModelOptions, CodexModelLabel, () => watchComposerModelPickerConflict(
-      scope.get('remote.pluginManager'), scope.get('remote'), preference.setComposerModelPickerConflict,
-      refresh => scope.on('connection/reset', refresh),
-    ))
+    }, CodexNativeModelOptions, CodexModelLabel)
   }
   if (ctx.get('remote.session') === undefined) installDirectorySlots(ctx)
   else ctx.inject(['remote.session'], installDirectorySlots)
@@ -234,6 +230,11 @@ export function apply(ctx) {
       const input = conversation.input.for(actx)
       if (!preference.getSnapshot().imageEditing) throw new Error('Image editing is disabled')
       const ids = input.state.getSnapshot().attachmentIds
+      if (operation.ordered) {
+        const current = input.state.getSnapshot()
+        if (!Array.isArray(ids) || ids.length || current.phase !== 'plain' || current.occurrences?.length)
+          throw Object.assign(Error('Composer has attachments'),{code:'DRAFT_OCCUPIED'})
+      }
       if (operation.sourceId && Array.isArray(ids) && !ids.includes(operation.sourceId)) throw new Error('The source attachment was removed')
       if (files.length) attachImageFiles(conversation, input, files, sessionId, { uploadImages: sessions.subagentAddress(sessionId) === undefined })
       openComposerSession(sessions, ctx.get('uiWorkspace'), sessionId)
@@ -259,7 +260,9 @@ export function apply(ctx) {
     ['conversation.trajectory.images', MessageImagePreviews],
   ]) registerOptionalSingleSlot(ctx.slots, {
     name, priority: -10,
-    inject: sessionId => ({ preference, t, sessionId, nativeAttachments, watchNativeAttachments, nativeTranslate, service: imageViewer, openSketchImage: openSketchImage(sessionId), attachForEdit: attachForEdit(sessionId) }),
+    inject: sessionId => ({ preference, t, sessionId,
+        directory: component === ComposerImagePreviews ? draftModelDirectory(sessionId, scopedDirectories ?? rootDirectories) : undefined,
+        nativeAttachments, watchNativeAttachments, nativeTranslate, service: imageViewer, openSketchImage: openSketchImage(sessionId), attachForEdit: attachForEdit(sessionId) }),
   }, component, () => needsSubscriptionImageEnhancement(preference.getSnapshot()) && (component !== ComposerImagePreviews || nativeAttachments()), sync => preference.subscribe(sync), incidents)
   const attachSketch = (sessionId, blob) => {
     const current = preference.getSnapshot()

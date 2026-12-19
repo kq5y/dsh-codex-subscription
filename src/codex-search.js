@@ -1,3 +1,6 @@
+import { domainAllowed } from './capability-settings.js'
+import { countActivity, recordActivity } from './activity-summary.js'
+import { fedrampHeaders } from './account-vault.js'
 import { readSubscriptionCredentials, subscriptionCredentialReady } from './subscription-credentials.js'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -12,7 +15,7 @@ export const CODEX_SEARCH_PROVIDER_ID = 'codex-subscription'
 export const CODEX_AUTO_SEARCH_PROVIDER_ID = 'codex-subscription-auto'
 export const CODEX_SEARCH_URL = 'https://chatgpt.com/backend-api/codex/alpha/search'
 
-const DEFAULT_MODEL = 'gpt-5.6-luna'
+const DEFAULT_MODEL = 'gpt-6-luna'
 const MAX_OUTPUT_TOKENS = 4096
 const MAX_SOURCE_DATE = 64
 const RETRYABLE_STATUSES = new Set([500, 502, 503, 504])
@@ -31,7 +34,7 @@ const boundedDisplayText = (value, maximum) => {
 }
 
 function sourceOf(value) {
-  if (!record(value)) return undefined
+  if (!record(value) || value.type === 'error' || value.title === 'Internal Error') return undefined
   const url = nonEmpty(value.url)
   if (url === undefined) return undefined
   let parsed
@@ -54,12 +57,15 @@ function sourceOf(value) {
 }
 
 function parseSearchResponse(value) {
-  if (!record(value) || !Array.isArray(value.results)) {
+  const results = record(value) && value.results == null && typeof value.output === 'string'
+    ? []
+    : value?.results
+  if (!record(value) || !Array.isArray(results)) {
     throw new Error('Codex returned a malformed search response')
   }
   const seen = new Set()
   const sources = []
-  for (const result of value.results ?? []) {
+  for (const result of results) {
     const source = sourceOf(result)
     if (source === undefined || seen.has(source.url)) continue
     seen.add(source.url)
@@ -79,7 +85,8 @@ export function createCodexSearchProvider(options) {
     available: () => true,
     ready: () => readCapabilitySettings(options.resolvePreferences?.()).searchMode === 'disabled'
       ? false : subscriptionCredentialReady(options.readCredential),
-    async search(request, signal) {
+    async search(request, signal, automatic = false) {
+      const started = Date.now()
       signal?.throwIfAborted()
       const preferences = readCapabilitySettings(options.resolvePreferences?.())
       if (preferences.searchMode === 'disabled') throw new WebError('Codex search is disabled in subscription settings', 'WEB_PROVIDER_UNAVAILABLE')
@@ -98,6 +105,7 @@ export function createCodexSearchProvider(options) {
           headers: {
             authorization: `Bearer ${access}`,
             'chatgpt-account-id': accountId,
+            ...fedrampHeaders(access),
             accept: 'application/json',
             'content-type': 'application/json',
             originator: 'pi',
@@ -113,7 +121,8 @@ export function createCodexSearchProvider(options) {
             },
             settings: {
               allowed_callers: ['direct'],
-              external_web_access: preferences.searchMode === 'live',
+              external_web_access: preferences.searchMode === 'indexed' ? 'indexed' : preferences.searchMode === 'live',
+              ...(preferences.searchDomains.length > 0 ? { filters: { allowed_domains: preferences.searchDomains } } : {}),
             },
             max_output_tokens: MAX_OUTPUT_TOKENS,
           }),
@@ -155,10 +164,14 @@ export function createCodexSearchProvider(options) {
       try {
         const result = parseSearchResponse(value)
         if (preferences.searchDomains.length > 0) {
-          result.sources = result.sources.filter(source => {
-            const hostname = new URL(source.url).hostname.toLowerCase()
-            return preferences.searchDomains.some(domain => hostname === domain || hostname.endsWith(`.${domain}`))
-          })
+          const previous = result.sources.length
+          result.sources = result.sources.filter(source => domainAllowed(source.url,preferences.searchDomains))
+          countActivity('searchFiltered',previous-result.sources.length)
+        }
+        if (!automatic) {
+          countActivity('searchCodex')
+          countActivity('searchSources',result.sources?.length ?? 0)
+          recordActivity(result.sources?.length ? 'searchDone' : 'searchEmpty', Date.now()-started, 'Codex',result.sources?.length ?? 0)
         }
         return result
       } catch (error) {
@@ -187,7 +200,7 @@ export function createCodexAutoSearchProvider(options) {
       return Promise.reject(error)
     }
   }
-  const viaCodex = (request, signal) => options.codex.search(request, signal)
+  const viaCodex = (request, signal) => options.codex.search(request, signal, true)
   return Object.freeze({
     id: CODEX_AUTO_SEARCH_PROVIDER_ID,
     title: 'Codex Subscription (Auto)',
@@ -197,15 +210,27 @@ export function createCodexAutoSearchProvider(options) {
       try { return await dsh().ready?.(llmProvider) ?? true } catch { return false }
     },
     async search(request, signal) {
+      const started = Date.now()
       const codexFirst = options.resolveModelProvider?.() === 'openai-codex'
       const [first, second] = codexFirst ? [viaCodex, viaDsh] : [viaDsh, viaCodex]
       try {
-        return await first(request, signal)
+        const result = await first(request, signal)
+        signal?.throwIfAborted()
+        countActivity(codexFirst ? 'searchCodex' : 'searchHost')
+        countActivity('searchSources',result?.sources?.length ?? 0)
+        recordActivity(result?.sources?.length ? 'searchDone' : 'searchEmpty', Date.now()-started, codexFirst ? 'Codex' : 'DSH',result?.sources?.length ?? 0)
+        return result
       } catch (error) {
         if (!unavailable(error) || signal?.aborted) throw error
         try {
-          return await second(request, signal)
+          const result = await second(request, signal)
+          signal?.throwIfAborted()
+          countActivity(codexFirst ? 'searchHost' : 'searchCodex')
+          countActivity('searchSources',result?.sources?.length ?? 0)
+          recordActivity('searchFallback',Date.now()-started,codexFirst ? 'DSH' : 'Codex',result?.sources?.length ?? 0)
+          return result
         } catch (fallbackError) {
+          if (!signal?.aborted) recordActivity('searchUnavailable', Date.now()-started, codexFirst ? 'Codex' : 'DSH')
           // Report the preferred side's reason: it is the one the conversation's model expects to work.
           throw unavailable(fallbackError) ? error : fallbackError
         }

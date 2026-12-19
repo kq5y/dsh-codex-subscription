@@ -1,8 +1,11 @@
 import { CYBER_ACCESS_PROGRAM_FIELD, isExplicitCyberAccessProgram, withCyberAccessProgram } from './cyber-access-program.js'
+import { safeReviewRoute } from './review-route.js'
+import { countActivity } from './activity-summary.js'
 // Keep every dependency on pi-ai's Codex-specific public surface in one place.
 // Supported peer cohorts are audited here so upstream updates do not silently
 // change authentication, replay or cache semantics.
 import { diagnosticLog } from './diagnostic-log.js'
+import { withNativeAudioAttachments } from './codex-audio.js'
 import { redactRequest } from './failure-capture.js'
 import { hoistLeadingSystem, runtimeVersions, understandsSystemMessages } from './pi-ai-compat.js'
 import { openaiCodexProvider as createOpenAICodexProvider } from '@earendil-works/pi-ai/providers/openai-codex'
@@ -17,7 +20,7 @@ import {
   CONTEXT_MODE_CUSTOM,
   CONTEXT_MODE_EXTENDED,
   customContextModelKey,
-  normalizeInputImageDetail,
+  effectiveInputImageDetail,
   normalizeReasoningSummary,
   OUTPUT_VERBOSITY_DEFAULT,
   SPEED_MODE_FAST,
@@ -70,8 +73,13 @@ export const withoutUserAgent = headers => headers && typeof headers === 'object
   : headers
 
 // The summary level the person chose goes on the request's reasoning block; "none" asks for no summary at all.
-function withReasoningSummary(payload, summary) {
-  if (summary === 'auto' || payload?.reasoning === undefined || payload.reasoning === null) return payload
+function withReasoningSummary(payload, summary, supportsSummaryParameter = true) {
+  if (payload?.reasoning === undefined || payload.reasoning === null) return payload
+  if (supportsSummaryParameter === false) {
+    const { summary: _previous, ...rest } = payload.reasoning
+    return { ...payload, reasoning: rest }
+  }
+  if (summary === 'auto') return payload
   const { summary: _previous, ...rest } = payload.reasoning
   return { ...payload, reasoning: summary === 'none' ? rest : { ...rest, summary } }
 }
@@ -143,19 +151,24 @@ export function openaiCodexSubscriptionProvider({
   resolveContextMode = () => undefined,
   resolveCustomContextWindow = () => undefined,
   resolveReviewModel = () => REVIEW_MODEL_SESSION,
+  resolveAttachments = () => undefined,
+  resolveSessionMessages = () => undefined,
+  resolveFileText,
   catalog,
   connection,
   compaction,
   reasoning,
   ultra,
+  persistent,
   runNetwork = (_area, operation) => operation(),
   runOAuthRefresh = operation => operation(),
   beginModelAttempt = createModelAttempt,
+  tasks,
   onRequestAccount,
   providerFactory = createOpenAICodexProvider,
 } = {}) {
   const provider = providerFactory()
-  const streamHealth = createModelStreamHealth({ log: (level, message) => diagnosticLog.log(level, 'model-stream', message) })
+  const streamHealth = createModelStreamHealth({ tasks, log: (level, message) => diagnosticLog.log(level, 'model-stream', message) })
   const retryBridge = createModelRetryBridge()
   const requestToken = Object.freeze({
     name: 'DSH-managed Codex OAuth request token',
@@ -184,8 +197,9 @@ export function openaiCodexSubscriptionProvider({
       : speedMode === SPEED_MODE_FAST
         ? FAST_SERVICE_TIER
         : undefined
-    const inputImageDetail = normalizeInputImageDetail(resolveInputImageDetail())
-    const reasoningSummary = normalizeReasoningSummary(resolveReasoningSummary())
+    const requestedDetail = resolveInputImageDetail()
+    const inputImageDetail = effectiveInputImageDetail(requestedDetail, metadata)
+    const reasoningSummary = normalizeReasoningSummary(preferences?.reasoningSummary ?? resolveReasoningSummary())
     // The ChatGPT Codex backend rejects `temperature` (DSH's auto-review sets it).
     const { temperature: _temperature, onPayload, ...rest } = options
     return {
@@ -193,18 +207,33 @@ export function openaiCodexSubscriptionProvider({
       ...(rest.headers === undefined ? {} : { headers: withoutUserAgent(rest.headers) }),
       ...(textVerbosity === undefined ? {} : { textVerbosity }),
       ...(serviceTier === undefined ? {} : { serviceTier }),
-      async onPayload(payload, requestModel) {
+      async onPayload(payload, requestModel, requestSignal) {
+        const withAudio = await withNativeAudioAttachments(payload, {
+          reportAudio: stats => tasks?.audio(options.sessionId,stats),
+          metadata,
+          sessionMessages: typeof options.sessionId === 'string' ? resolveSessionMessages(options.sessionId) : undefined,
+          attachments: resolveAttachments(),
+          resolveFileText,
+          signal: requestSignal ?? options.signal,
+        })
         const preferred = {
-          ...withUserPreferences(withCacheableInstructions(payload, model), instructions, model),
-          ...(textVerbosity === undefined ? {} : { text: { ...(payload.text ?? {}), verbosity: textVerbosity } }),
+          ...withUserPreferences(withCacheableInstructions(withAudio, model), instructions, model),
+          ...(textVerbosity === undefined ? {} : { text: { ...(withAudio.text ?? {}), verbosity: textVerbosity } }),
           ...(serviceTier === undefined ? {} : { service_tier: serviceTier }),
         }
         const managed = compaction?.preparePayload(preferred, model?.contextWindow, options.maxTokens) ?? preferred
         const next = await onPayload?.(managed, requestModel)
+        if (managed?.input?.some?.(item => Array.isArray(item?.content) && item.content.some(part => part?.type === 'input_image'))) {
+          countActivity(({low:'imageLow',high:'imageHigh',original:'imageOriginal'})[inputImageDetail] ?? 'imageAuto')
+          if (requestedDetail && requestedDetail !== inputImageDetail) countActivity('imageFallback')
+        }
         const detailed = inputImageDetail === 'auto'
           ? next ?? managed
           : withInputImageDetail(next ?? managed, inputImageDetail)
-        const { temperature: _dropped, ...accepted } = withReasoningSummary(detailed, reasoningSummary)
+        // Persistent creates a reasoning block even when Pi omitted it. Normalize
+        // before applying summary preferences and replaying configuration_update.
+        const wire = persistent?.preparePayload(detailed) ?? detailed
+        const { temperature: _dropped, ...accepted } = withReasoningSummary(wire, reasoningSummary, metadata?.supportsReasoningSummaryParameter)
         const finalPayload = {
           ...accepted,
           ...(textVerbosity === undefined ? {} : { text: { ...(detailed.text ?? {}), verbosity: textVerbosity } }),
@@ -232,6 +261,7 @@ export function openaiCodexSubscriptionProvider({
     // runtimes distinguish an omitted field from an explicitly invalid one.
     return window === undefined ? model : { ...model, contextWindow: effectiveContextWindow(window, modelMetadata(model)?.effectiveContextWindowPercent) }
   })
+  let lastReviewRoute
   const review = { requests: 0, routed: 0, sessionModel: 0, retries: 0 }
   // pi-ai turns an exception raised while it builds or sends a request into an
   // error event that carries only the message. Keep how many requests failed and
@@ -276,10 +306,15 @@ export function openaiCodexSubscriptionProvider({
         const next = await onPayload?.(payload, requestModel) ?? payload
         // The reviewer keeps DSH's prompt and answer contract; only the model and effort change.
         const { temperature: _dropped, service_tier: _tier, text: _text, ...accepted } = next
+        const fallbackReasoning = route.effort !== undefined
+          ? { ...(accepted.reasoning ?? {}), effort: route.effort }
+          : accepted.reasoning?.effort === 'disabled'
+            ? undefined
+            : accepted.reasoning
         return {
           ...accepted,
           model: route.id,
-          ...(route.effort === undefined ? {} : { reasoning: { ...(accepted.reasoning ?? {}), effort: route.effort } }),
+          ...(fallbackReasoning === undefined ? (accepted.reasoning === undefined ? {} : { reasoning: undefined }) : { reasoning: fallbackReasoning }),
         }
       },
     }
@@ -330,7 +365,7 @@ export function openaiCodexSubscriptionProvider({
       if (status === 'ok' && transport.websocketFailure) {
         diagnosticLog.warn('model-stream', `WebSocket fallback recovered: failure=${transport.websocketFailure} phase=${transport.websocketFailurePhase ?? 'unknown'}${transport.websocketHttpStatus ? ` http=${transport.websocketHttpStatus}` : ''}${transport.websocketCloseCode ? ` close=${transport.websocketCloseCode}` : ''}`)
       }
-      health?.finish(status === 'ok' ? 'completed' : status === 'abandoned' ? 'cancelled' : status, healthError)
+      health?.finish(status === 'ok' ? 'completed' : status === 'abandoned' ? 'cancelled' : status, healthError, transport)
       if (status === 'failed') {
         if (isContextOverflow({ stopReason: 'error', errorMessage: healthError?.errorMessage ?? error?.message ?? '' })) {
           attempt.configure({ failure: 'context-overflow' })
@@ -355,7 +390,7 @@ export function openaiCodexSubscriptionProvider({
       attempt.configure({ preference: request.diagnostic?.preference ?? request.options?.transport ?? 'auto', requestedTransport: next.transport ?? 'auto', model: source?.model?.id,
         selectionReason: request.diagnostic?.selectionReason })
       effectiveSource = { ...source, options: next }
-      health = streamHealth.begin({ sessionId: direct ? undefined : options?.sessionId, configured: request.diagnostic?.preference ?? request.options?.transport, selected: next.transport })
+      health = streamHealth.begin({ reason: request.diagnostic?.selectionReason, sessionId: direct ? undefined : options?.sessionId, configured: request.diagnostic?.preference ?? request.options?.transport, selected: next.transport })
       const scopedNetwork = direct ? request.network : overrides ?? request.network
       stage = 'request'
       return { next, network: {
@@ -392,7 +427,7 @@ export function openaiCodexSubscriptionProvider({
               onProviderStreamEvent(event) { health.providerEvent(); return next.onProviderStreamEvent?.(event) },
               async onPayload(payload, requestModel) {
                 stage = 'payload'; signal.throwIfAborted()
-                const body = await next.onPayload?.(payload, requestModel)
+                const body = await next.onPayload?.(payload, requestModel, signal)
                 const outgoing = body ?? payload
                 attempt.configure({ model: requestModel?.id,
                   cloudCompactionRequested: Array.isArray(outgoing?.context_management) && outgoing.context_management.some(item => item?.type === 'compaction'),
@@ -444,6 +479,10 @@ export function openaiCodexSubscriptionProvider({
     const context = understandsSystemMessages(runtimeVersions().piAi) ? transcript : hoistLeadingSystem(transcript)
     const reviewRequest = isDshAutoReview(context)
     const route = reviewRoute(model, context)
+    if (reviewRequest) lastReviewRoute = safeReviewRoute({
+      original:model?.id, target:route?.id ?? model?.id,
+      mode:route ? 'official' : resolveReviewModel() === REVIEW_MODEL_OFFICIAL ? 'fallback' : 'session',
+    })
     // Older DSH/pi-ai combinations drop the auxiliary purpose before dispatching the provider.
     const purpose = options?.purpose ?? retryBridge.currentPurpose()
     const instructions = !reviewRequest && purpose === undefined ? resolveCustomInstructions()?.trim() : ''
@@ -471,6 +510,7 @@ export function openaiCodexSubscriptionProvider({
     getModels,
     stream: (model, context, options) => routed('stream', model, context, options),
     streamSimple: (model, context, options) => routed('streamSimple', model, context, options),
+    reviewRouting: () => safeReviewRoute(lastReviewRoute),
     reviewCounters: () => ({ ...review }),
     streamFailure: () => ({ ...streamFailure }),
     streamHealth: streamHealth.snapshot,

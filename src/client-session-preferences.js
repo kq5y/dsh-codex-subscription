@@ -1,6 +1,6 @@
 import { CYBER_ACCESS_PROGRAM_FIELD, normalizeCyberAccessPreference } from './cyber-access-program.js'
 import { CHANNEL, unwrap } from './rpc-contract.js'
-import { normalizeOutputVerbosity, normalizeSessionSpeedMode, OUTPUT_VERBOSITY_FIELD, SPEED_MODE_FIELD } from './settings-contract.js'
+import { normalizeOutputVerbosity, normalizeReasoningSummary, normalizeSessionSpeedMode, OUTPUT_VERBOSITY_FIELD, SPEED_MODE_FIELD } from './settings-contract.js'
 
 const idle = Object.freeze({ status: 'loading', writable: false, saving: false })
 const fields = { [SPEED_MODE_FIELD]: normalizeSessionSpeedMode, [OUTPUT_VERBOSITY_FIELD]: normalizeOutputVerbosity, [CYBER_ACCESS_PROGRAM_FIELD]: normalizeCyberAccessPreference }
@@ -11,7 +11,7 @@ function ready(value) {
   // rather than ever enabling a session-looking control that would write globally.
   if (!value || !Object.hasOwn(value, 'writable') || typeof value.writable !== 'boolean' ||
     ![SPEED_MODE_FIELD, OUTPUT_VERBOSITY_FIELD].every(field => Object.hasOwn(value, field) && valid(field, value[field])) ||
-    Object.keys(value).some(field => field !== 'writable' && (!Object.hasOwn(fields, field) || !valid(field, value[field])))) {
+    Object.keys(value).some(field => field !== 'writable' && (field === 'reasoningSummary' ? typeof value[field] !== 'string' || normalizeReasoningSummary(value[field]) !== value[field] : !Object.hasOwn(fields, field) || !valid(field, value[field])))) {
     throw new Error('Invalid session preference response')
   }
   return { status: 'ready', writable: value.writable, saving: false, speedMode: value.speedMode, outputVerbosity: value.outputVerbosity,

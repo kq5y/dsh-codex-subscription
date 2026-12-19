@@ -27,7 +27,7 @@ const MAX_SEEN = 128
 // Called constantly by the phone and never interesting when debugging.
 // What the host sends the phone is traced by name only, and the streaming kinds not at all.
 const STREAMING = /delta$|outputDelta|tokenUsage|summaryPartAdded/u
-const QUIET = new Set(['command/exec', 'fs/writeFile', 'fs/readFile', 'thread/attachment/list', 'thread/list', 'thread/queue/list', 'threadSection/list', 'config/read', 'configRequirements/read'])
+const QUIET = new Set(['command/exec', 'process/spawn', 'process/writeStdin', 'fs/writeFile', 'fs/readFile', 'fs/watch', 'fs/unwatch', 'ping', 'thread/attachment/list', 'thread/list', 'thread/queue/list', 'threadSection/list', 'config/read', 'configRequirements/read'])
 
 export class RpcError extends Error {
   constructor(code, message) {
@@ -80,9 +80,9 @@ export function createRemoteControlHost({ methods, notifications = {}, onConnect
         }
       }
       /** Ask the phone something (approvals); settles with its result or rejects. */
-      const ask = (method, params, signal) => new Promise((resolve, reject) => {
+      const ask = (method, params, signal, onSettled) => new Promise((resolve, reject) => {
         const id = `s${randomUUID()}`
-        const done = () => { pending.delete(id); signal?.removeEventListener('abort', onAbort) }
+        const done = () => { pending.delete(id); signal?.removeEventListener('abort', onAbort); try { onSettled?.(id) } catch {} }
         const onAbort = () => { done(); reject(new RpcError(-32800, 'Request cancelled')) }
         if (signal?.aborted) return onAbort()
         signal?.addEventListener('abort', onAbort, { once: true })

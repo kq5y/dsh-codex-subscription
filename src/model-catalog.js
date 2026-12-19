@@ -1,12 +1,13 @@
 import { parseCyberAccessPrograms } from './cyber-access-program.js'
+import { fedrampHeaders } from './account-vault.js'
 import { readSubscriptionCredentials } from './subscription-credentials.js'
 import { loadModelCatalogCache, saveModelCatalogCache } from './model-catalog-cache.js'
-import { PACKAGE_VERSION, USER_AGENT } from './version.js'
+import { CODEX_CLIENT_VERSION, USER_AGENT } from './version.js'
 import { ultraCatalogPreset } from './ultra-effort.js'
 import { effectiveContextPercent } from './context-budget.js'
 import { authFailureMessage, isRestrictionFailureMessage } from './http-failure.js'
 
-export const CODEX_MODELS_URL = `https://chatgpt.com/backend-api/codex/models?client_version=${encodeURIComponent(PACKAGE_VERSION)}`
+export const CODEX_MODELS_URL = `https://chatgpt.com/backend-api/codex/models?client_version=${encodeURIComponent(CODEX_CLIENT_VERSION)}`
 
 const LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 const DEFAULT_REFRESH_TIMEOUT_MS = 60_000
@@ -89,11 +90,23 @@ function serviceTierEntries(value) {
   return found
 }
 
-function unsupportedCapabilities(value) {
+// Persistent is an opt-in execution preset. Only its timing hints are metadata;
+// never forward server-provided instructions or the deadline template.
+function persistentCatalogPreset(id, supported, messages) {
+  if (id !== 'gpt-6.3-astra' || !supported.some(level => level?.effort === 'persistent')) return undefined
+  const budget = messages?.persistent_turn_budget
+  if (!record(budget)) return Object.freeze({ budgetSeconds: 86_400, refreshIntervalSeconds: 43_200 })
+  const budgetSeconds = Math.min(positiveInteger(budget.budget_seconds) ?? 86_400, 86_400)
+  // Codex keeps a supplied budget fixed unless it explicitly enables renewal.
+  const refreshIntervalSeconds = Math.min(positiveInteger(budget.refresh_interval_seconds) ?? 0, budgetSeconds)
+  return Object.freeze({ budgetSeconds, refreshIntervalSeconds })
+}
+
+function unsupportedCapabilities(value, ultra, persistent) {
   const reasoning = capabilityNames((value.supported_reasoning_levels ?? []).map(item => item?.effort))
-    .filter(level => !['none', ...LEVELS.slice(1), ...(ultraCatalogPreset(value) ? ['ultra'] : [])].includes(level))
+    .filter(level => !['none', ...LEVELS.slice(1), ...(ultra ? ['ultra'] : []), ...(persistent ? ['persistent'] : [])].includes(level))
   const inputs = capabilityNames(Array.isArray(value.input_modalities) ? value.input_modalities : [])
-    .filter(input => !['text', 'image'].includes(input))
+    .filter(input => !['text', 'image', 'audio'].includes(input))
   const speeds = capabilityNames([
     ...(Array.isArray(value.additional_speed_tiers) ? value.additional_speed_tiers : []),
     ...(Array.isArray(value.service_tiers) ? value.service_tiers.map(tier => tier?.id) : []),
@@ -116,10 +129,11 @@ function visibleModel(value, displayNames, now) {
   const thinkingLevelMap = reasoningMap(supported)
   const defaultEffort = value.default_reasoning_level === 'none' ? 'off' : value.default_reasoning_level
   const defaultReasoningEffort = LEVELS.includes(defaultEffort) && thinkingLevelMap[defaultEffort] != null ? defaultEffort : undefined
-  const input = Array.isArray(value.input_modalities)
-    ? value.input_modalities.filter(item => ['text', 'image'].includes(item))
-    : ['text', 'image']
-  const unsupported = unsupportedCapabilities({ ...value, supported_reasoning_levels: supported })
+  const rawInputs = Array.isArray(value.input_modalities) ? value.input_modalities : ['text', 'image']
+  const input = rawInputs.filter(item => ['text', 'image'].includes(item))
+  const ultra = ultraCatalogPreset(value)
+  const persistent = persistentCatalogPreset(id, supported, value.model_messages)
+  const unsupported = unsupportedCapabilities({ ...value, supported_reasoning_levels: supported }, ultra, persistent)
   const upgradeTo = upgradeModelId(value)
   const retirement = retirementNotice(value, now, displayNames.get(upgradeTo))
   const notice = retirement?.text
@@ -142,15 +156,24 @@ function visibleModel(value, displayNames, now) {
     ...(positiveInteger(value.max_context_window) === undefined ? {} : { maxContextWindow: value.max_context_window }),
     reasoning: supported.length > 0,
     supportsReasoningEffortUpdates: value.supports_reasoning_effort_updates === true,
-    ...(ultraCatalogPreset(value) === undefined ? {} : { ultra: ultraCatalogPreset(value) }),
+    ...(typeof value.supports_reasoning_summary_parameter === 'boolean' ? { supportsReasoningSummaryParameter: value.supports_reasoning_summary_parameter } : {}),
+    ...( ['auto', 'concise', 'detailed', 'none'].includes(value.default_reasoning_summary)
+      ? { defaultReasoningSummary: value.default_reasoning_summary }
+      : {} ),
+    ...(ultra === undefined ? {} : { ultra }),
+    ...(persistent === undefined ? {} : { persistent }),
     thinkingLevelMap,
     ...(defaultReasoningEffort === undefined ? {} : { defaultReasoningEffort }),
     supportVerbosity: value.support_verbosity === true,
     defaultVerbosity: ['low', 'medium', 'high'].includes(value.default_verbosity) ? value.default_verbosity : undefined,
+    ...(value.use_responses_lite === true ? { useResponsesLite: true } : {}),
+    ...(typeof value.supports_image_detail_original === 'boolean' ? { supportsImageDetailOriginal: value.supports_image_detail_original } : {}),
+    ...(HONOURED_TIERS.has(value.default_service_tier) ? { defaultServiceTier: value.default_service_tier } : {}),
     serviceTiers: serviceTierEntries(value),
     supportsFast: speedTierIds(value).some(tier => tier === 'fast' || tier === 'priority'),
     // Only offered when this account's catalog lists it for the model (Pro 500 today).
     supportsUltrafast: speedTierIds(value).includes('ultrafast'),
+    supportsAudio: rawInputs.includes('audio'),
   }
 }
 
@@ -178,7 +201,7 @@ export function officialReviewModel(value, parentId) {
   const effort = levels.some(level => (record(level) ? level.effort : level) === 'low')
     ? 'low'
     : nonEmpty(preset.default_reasoning_level)
-  return { id, ...(effort === undefined ? {} : { effort }) }
+  return { id, ...(effort === undefined || effort === 'persistent' ? {} : { effort }) }
 }
 
 export function parseOfficialModelCatalog(value, now = Date.now()) {
@@ -226,9 +249,11 @@ function mergeModel(baseModels, remote) {
  * @returns {object} 可初始化、刷新、查询和清除的模型目录
  */
 export function createOfficialModelCatalog(options = {}) {
-  const nativeVersion = options.nativeVersion
-  const endpoint = nativeVersion === undefined ? CODEX_MODELS_URL
-    : `https://chatgpt.com/backend-api/codex/models?client_version=${encodeURIComponent(nativeVersion)}`
+  const resolveNativeVersion = () => {
+    const raw = typeof options.nativeVersion === 'function' ? options.nativeVersion() : options.nativeVersion
+    const clean = nonEmpty(raw)?.replace(/-.*$/u, '')
+    return clean !== undefined && /^\d+\.\d+\.\d+$/u.test(clean) ? clean : undefined
+  }
   const fetchCatalog = options.fetch ?? fetch
   const getNow = options.now ?? Date.now
   const schedule = options.setTimeout ?? setTimeout
@@ -239,6 +264,7 @@ export function createOfficialModelCatalog(options = {}) {
   const retryDelays = (options.retryDelaysMs ?? []).filter(delay => Number.isFinite(delay) && delay > 0)
   let models, rawCatalog, etag, accountId, initializing, refreshing, retryTimer
   let metadata = new Map(), generation = 0, revision = 0, retries = 0, initialized = false
+  let snapshotAt, lastChanges, expired
   let source = 'unavailable', refreshStatus = 'idle', writeSequence = 0
   const writes = new Set()
   const notify = () => { try { options.onUpdated?.() } catch {} }
@@ -283,24 +309,27 @@ export function createOfficialModelCatalog(options = {}) {
     if (!current(flight)) return false
     if (accountId !== nextAccountId) {
       const hadModels = models !== undefined
+      expired = snapshotAt = lastChanges = undefined
       accountId = nextAccountId
       models = rawCatalog = etag = undefined
       metadata = new Map()
       source = 'unavailable'
       if (hadModels) { revision += 1; notify() }
     }
-    let cached
+    let cached, savedAt, stale
     if (nextAccountId && options.cacheDirectory !== undefined) {
-      try { cached = await loadCache(nextAccountId, { directory: options.cacheDirectory, now: getNow(), parseCatalog: parseOfficialModelCatalog, signal }) }
+      try { cached = await loadCache(nextAccountId, { onExpired: () => { stale = true }, onSavedAt: time => { savedAt = time }, directory: options.cacheDirectory, now: getNow(), parseCatalog: parseOfficialModelCatalog, signal }) }
       catch (error) { if (!current(flight)) throw error; cacheError(error) }
     }
     if (!current(flight) || accountId !== nextAccountId) return false
+    expired = stale
     if (cached !== undefined) {
       const remote = parseOfficialModelCatalog(cached.rawCatalog, getNow())
       const next = remote.map(model => mergeModel(options.baseModels(), model)).filter(Boolean)
       if (next.length) {
         models = next; rawCatalog = cached.rawCatalog; etag = cached.etag
         metadata = new Map(remote.map(model => [model.id, model]))
+        snapshotAt = savedAt
         source = 'cached'; revision += 1; notify()
       }
     }
@@ -358,9 +387,12 @@ export function createOfficialModelCatalog(options = {}) {
         initialized = true
       }
       const id = credentials.accountId
+      const nativeVersion = resolveNativeVersion()
+      const endpoint = nativeVersion === undefined ? CODEX_MODELS_URL
+        : `https://chatgpt.com/backend-api/codex/models?client_version=${encodeURIComponent(nativeVersion)}`
       const response = await fetchCatalog(endpoint, {
         method: 'GET', redirect: 'error', signal: requestSignal,
-        headers: { authorization: `Bearer ${credentials.access}`, 'chatgpt-account-id': id, accept: 'application/json', originator: nativeVersion === undefined ? 'pi' : 'codex_cli_rs', 'user-agent': USER_AGENT, ...(etag === undefined ? {} : { 'if-none-match': etag }) },
+        headers: { authorization: `Bearer ${credentials.access}`, 'chatgpt-account-id': id, ...fedrampHeaders(credentials.access), accept: 'application/json', originator: nativeVersion === undefined ? 'pi' : 'codex_cli_rs', 'user-agent': USER_AGENT, ...(etag === undefined ? {} : { 'if-none-match': etag }) },
       })
       if (!current(flight) || accountId !== id) return false
       if (response.status !== 304 && !response.ok) throw new Error(await authFailureMessage(response) ?? `Codex model catalog failed (HTTP ${response.status})`)
@@ -375,9 +407,18 @@ export function createOfficialModelCatalog(options = {}) {
       if (!next.length) throw new Error('Codex returned an empty or incompatible model catalog')
       const changed = response.status !== 304 || JSON.stringify(next) !== JSON.stringify(models)
       const previousSource = source
+      if (models) {
+        const before = new Set(models.map(model => model.id))
+        const after = new Set(next.map(model => model.id))
+        const added = [...after].filter(id => !before.has(id))
+        const removed = [...before].filter(id => !after.has(id))
+        lastChanges = added.length || removed.length ? { added, removed } : undefined
+      }
       models = next; rawCatalog = raw
       metadata = new Map(remote.map(model => [model.id, model]))
       etag = nonEmpty(response.headers.get('etag')) ?? etag
+      expired = false
+      snapshotAt = getNow()
       source = 'online'; refreshStatus = 'ok'
       if (changed) revision += 1
       if (changed || previousSource !== 'online') notify()
@@ -413,7 +454,9 @@ export function createOfficialModelCatalog(options = {}) {
     },
     reviewModel: id => officialReviewModel(rawCatalog, id), revision: () => revision,
     capabilityGaps: () => [...metadata.values()].filter(model => model.unsupported && /^[a-z][a-z0-9._-]{0,79}$/u.test(model.id)).slice(0, 20).map(model => ({ model: model.id, ...structuredClone(model.unsupported) })),
-    status: () => ({ source, refresh: refreshStatus }),
+    changes: () => lastChanges && structuredClone(lastChanges),
+    snapshotTime: () => source === 'unavailable' ? undefined : snapshotAt,
+    status: () => ({ source, refresh: refreshStatus, ...(expired && !models ? { expired: true } : {}) }),
     flushCache: () => Promise.all([...writes].map(flight => flight.promise.catch(() => {}))),
     clear() {
       generation += 1; writeSequence += 1
@@ -421,6 +464,7 @@ export function createOfficialModelCatalog(options = {}) {
       for (const flight of writes) flight.controller.abort(cancelled())
       initializing = refreshing = undefined
       stopRetry(); retries = 0; initialized = false
+      expired = snapshotAt = lastChanges = undefined
       models = rawCatalog = etag = accountId = undefined
       metadata = new Map(); source = 'unavailable'; refreshStatus = 'idle'
       revision += 1; notify()
