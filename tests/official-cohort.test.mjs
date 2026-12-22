@@ -84,12 +84,13 @@ test('official runtime probe works with a release checkout that has no root node
   const root = await mkdtemp(join(tmpdir(), 'official-release-layout-'))
   try {
     const source = join(root, 'checkout'), runner = join(root, 'official'), deps = join(root, 'test-dependencies')
-    for (const path of ['.github/scripts', 'scripts', 'src', 'tests', 'native', 'locale', 'docs/plugin']) await mkdir(join(source, path), { recursive: true })
+    for (const path of ['.github/scripts', 'scripts', 'src', 'tests', 'bin', 'native', 'locale', 'docs/plugin']) await mkdir(join(source, path), { recursive: true })
     const versions = Object.fromEntries(TEST_DEPENDENCIES.map(name => [name, '1.0.0']))
     await writeFile(join(source, 'package.json'), JSON.stringify({ type: 'module', dependencies: versions }))
     await writeFile(join(source, 'cordis.patch.yml'), '')
     await writeFile(join(source, 'locale/en.json'), '{"meta":{"title":"Subscription"}}')
     await writeFile(join(source, 'docs/plugin/DETAIL.md'), 'Subscription guide')
+    await writeFile(join(source, 'bin/dsh-codex-headless.mjs'), await readFile(new URL('../bin/dsh-codex-headless.mjs', import.meta.url)))
     await writeFile(join(source, 'native/windows-skydive-helper.cs'), '// Windows Skydive test helper')
     await writeFile(join(source, 'scripts/test-groups.mjs'), `export const testFiles=()=>['tests/resolution.test.mjs']`)
     await writeFile(join(source, '.github/scripts/test-official-runtime.mjs'), await readFile(new URL('../.github/scripts/test-official-runtime.mjs', import.meta.url)))
@@ -104,15 +105,19 @@ test('official runtime probe works with a release checkout that has no root node
     await mkdir(official, { recursive: true })
     await writeFile(join(official, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh-llm', type: 'module', exports: './index.js' }))
     await writeFile(join(official, 'index.js'), `export default 'official-cohort'`)
-    await writeFile(join(source, 'tests/resolution.test.mjs'), `import assert from 'node:assert/strict';import{readFileSync}from'node:fs';\n${TEST_DEPENDENCIES.map((name, i) => `import dep${i} from '${name}';assert.equal(dep${i},'locked-test-${name}');`).join('\n')}\nimport official from '@deepseek-ai/dsh-llm';assert.equal(official,'official-cohort');assert.equal(JSON.parse(readFileSync(new URL('../locale/en.json',import.meta.url))).meta.title,'Subscription');assert.equal(readFileSync(new URL('../docs/plugin/DETAIL.md',import.meta.url),'utf8'),'Subscription guide');
+    await writeFile(join(source, 'tests/resolution.test.mjs'), `import assert from 'node:assert/strict';import{readFileSync}from'node:fs';\n${TEST_DEPENDENCIES.map((name, i) => `import dep${i} from '${name}';assert.equal(dep${i},'locked-test-${name}');`).join('\n')}\nimport { modelPatch } from '../bin/dsh-codex-headless.mjs';assert.deepEqual(modelPatch('gpt-6-sol'),[{id:'agent-default-model',config:{provider:'openai-codex',model:'gpt-6-sol'}}]);\nimport official from '@deepseek-ai/dsh-llm';assert.equal(official,'official-cohort');assert.equal(JSON.parse(readFileSync(new URL('../locale/en.json',import.meta.url))).meta.title,'Subscription');assert.equal(readFileSync(new URL('../docs/plugin/DETAIL.md',import.meta.url),'utf8'),'Subscription guide');
 assert.equal(readFileSync(new URL('../native/windows-skydive-helper.cs',import.meta.url),'utf8'),'// Windows Skydive test helper');`)
     await assert.rejects(access(join(source, 'node_modules')))
-    const result = spawnSync(process.execPath, [join(source, '.github/scripts/test-official-runtime.mjs'), runner, deps], { encoding: 'utf8' })
+    // A child node --test inherits Node's recursion guard unless it is explicitly removed.
+    const childEnv = { ...process.env }
+    delete childEnv.NODE_TEST_CONTEXT
+    const result = spawnSync(process.execPath, [join(source, '.github/scripts/test-official-runtime.mjs'), runner, deps], { encoding: 'utf8', env: childEnv })
     assert.equal(result.status, 0, result.stdout + result.stderr)
+    assert.match(result.stdout, /resolution\.test\.mjs/u)
     assert.deepEqual(await readdir(join(runner, 'node_modules/.pnpm')), ['node_modules'], 'the temporary probe is cleaned up')
     await assert.rejects(access(join(source, 'node_modules')), undefined, 'the checkout stays without dependencies')
     await writeFile(join(deps, 'node_modules/react/package.json'), JSON.stringify({ name: 'react', version: '9.9.9' }))
-    const wrong = spawnSync(process.execPath, [join(source, '.github/scripts/test-official-runtime.mjs'), runner, deps], { encoding: 'utf8' })
+    const wrong = spawnSync(process.execPath, [join(source, '.github/scripts/test-official-runtime.mjs'), runner, deps], { encoding: 'utf8', env: childEnv })
     assert.notEqual(wrong.status, 0)
     assert.match(wrong.stderr, /Locked test dependency mismatch: react/)
   } finally { await rm(root, { recursive: true, force: true }) }
