@@ -13,7 +13,7 @@
 [![CI](https://github.com/WSL043/dsh-codex-subscription/actions/workflows/ci.yml/badge.svg)](https://github.com/WSL043/dsh-codex-subscription/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/dsh-codex-subscription?logo=npm&label=npm)](https://www.npmjs.com/package/dsh-codex-subscription)
 [![npm 总下载量](https://img.shields.io/npm/dt/dsh-codex-subscription?logo=npm&label=%E6%80%BB%E4%B8%8B%E8%BD%BD%E9%87%8F)](https://www.npmjs.com/package/dsh-codex-subscription)
-[![MIT](https://img.shields.io/badge/license-MIT-111111.svg)](LICENSE)
+[![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-111111.svg)](LICENSE)
 [![Star](https://img.shields.io/github/stars/WSL043/dsh-codex-subscription?style=flat&logo=github&label=Star)](https://github.com/WSL043/dsh-codex-subscription/stargazers)
 
 [核心功能](#核心功能) · [安装](#安装) · [图片与草图](#图片与草图) · [手机远程控制](#手机远程控制beta) · [全部功能](#全部功能) · [使用指南](docs/GUIDE.zh-CN.md) · [常见问题](#常见问题) · [Agent](#agent-reference)
@@ -25,13 +25,14 @@
 > [!NOTE]
 > **维护频率说明**：作者日常主力已转向其他模型，近期较少使用 GPT / Codex，本项目将降低日常维护与新功能迭代频率（仍会按需跟进关键兼容性与故障修复）。欢迎提交 PR。
 
-## 本版更新 · v3.5.0
+## 本版更新 · v3.6.1
 
-- 在「模型」里分别设置默认推理等级和输入框可见档位。展开菜单可连续勾选，按 Esc 退出。单个模型可覆盖全局默认，会话中的手选值优先。
-- 输入框旁的活动面板显示连接、额度等待、子任务及云端压缩状态。图片查看器的「更多」可编排参考图，画板支持 Shift 多选对齐和从历史版本继续编辑。
-- Windows Skydive 默认关闭。启用后先检查状态，只有明确授权时才可派发任务或截取窗口。真实任务可操作整个桌面并消耗 ChatGPT 额度。
+- 修复 v3.6.0 过期或临期 OAuth 令牌启动时刷新发生账号队列重入死锁、阻塞 DSH 启动与 Web 登录的问题（#306）。
+- 修复开启「图片查看器」并上传图片后输入框文字与光标被纵向裁切的问题（#307），同时保留上传失败缩略图的原生重试交互。
+- 全面加固按账号代理隔离：模型 SSE/WebSocket、多账号用量、子任务与远程控制严格绑定本地账号 ID，损坏代理配置与隔离模式下未识别令牌均严格 Fail-Closed。
+- 在官方 DSH 实机与浏览器验收脚本中永久补齐过期令牌冷启动（#306）与真实 Chrome 输入框布局（#307）回归检查。
 
-[更新日志](CHANGELOG.md#v350-zh) · [GitHub Release](https://github.com/WSL043/dsh-codex-subscription/releases/tag/v3.5.0)
+[更新日志](CHANGELOG.md#v361-zh) · [GitHub Release](https://github.com/WSL043/dsh-codex-subscription/releases/tag/v3.6.1)
 
 ## 核心功能
 
@@ -68,7 +69,7 @@ CLI 和 Web 的 Node.js 要求见 [DSH 官方运行说明](https://github.com/de
 2. 在 **包名或地址** 输入框中粘贴下面的包名（已带版本号）：
 
    ```text
-   dsh-codex-subscription@3.5.0
+   dsh-codex-subscription@3.6.1
    ```
 
 3. 点击 **安装**，等待安装完成；按页面提示操作，需要重启时先保存工作。
@@ -85,7 +86,7 @@ CLI 和 Web 的 Node.js 要求见 [DSH 官方运行说明](https://github.com/de
 <summary>终端安装（已能运行 dsh 命令）</summary>
 
 ```sh
-dsh plugin --profile web add dsh-codex-subscription@3.5.0
+dsh plugin --profile web add dsh-codex-subscription@3.6.1
 ```
 
 安装完成后按提示重启 DSH，再到 **设置 → Codex 订阅** 登录。插件页面和终端均由 DSH 管理安装。
@@ -98,7 +99,7 @@ dsh plugin --profile web add dsh-codex-subscription@3.5.0
 先在 Web 中完成登录并选择一次 Codex 模型，再把同一个插件安装到 Headless profile：
 
 ```sh
-dsh plugin --profile headless add dsh-codex-subscription@3.5.0
+dsh plugin --profile headless add dsh-codex-subscription@3.6.1
 dsh --profile headless "只回复：ok"
 ```
 
@@ -332,7 +333,7 @@ dsh --profile headless "只回复：ok"
 <summary>终端方式</summary>
 
 ```sh
-dsh plugin --profile web update dsh-codex-subscription@3.5.0
+dsh plugin --profile web update dsh-codex-subscription@3.6.1
 ```
 
 仅在需要卸载时运行：
@@ -348,7 +349,7 @@ dsh plugin --profile web remove dsh-codex-subscription
 <details>
 <summary>和官方插件列表里的 Codex 组合包（dsh-hooks-codex）是什么关系？</summary>
 
-没有关系，可以同时安装。官方的 Codex / Claude Code 组合包让 DSH 运行 Codex 或 Claude Code 格式的 hooks 配置（工具调用前后自动执行的脚本）；本插件负责用 ChatGPT 订阅登录、使用 Codex 模型、查看额度、搜索、生图和手机远程控制。
+没有关系，可以同时安装。官方的 Codex 等 hooks 组合包让 DSH 运行对应格式的 hooks 配置（工具调用前后自动执行的脚本）；本插件负责用 ChatGPT 订阅登录、使用 Codex 模型、查看额度、搜索、生图和手机远程控制。
 
 </details>
 
@@ -385,7 +386,7 @@ dsh plugin --profile web remove dsh-codex-subscription
 
 ## 项目与支持
 
-- **只做 ChatGPT / Codex 订阅**，并把这一件事做深：额度与预测、图片与草图、子任务、诊断；不接入 Claude、Grok 等其他订阅。
+- **只做 ChatGPT / Codex 订阅**，并把这一件事做深：额度与预测、图片与草图、子任务、诊断；不接入其他厂商的订阅服务。
 - **失败就明确报错**：不会静默切换到其他付费路由，也不会虚构账号没有返回的额度窗口。
 - **跟随官方 DSH 发布**：每次发版都用官方 DSH 的 latest、next 等通道做安装、启动、卸载、重装的端到端验收；已验证的版本见 [兼容性记录](docs/DEVELOPMENT.md#compatibility)。
 - 模型、额度和功能开放情况以你的账号实际返回为准；ChatGPT 后端与 DSH 可能独立变化。
@@ -407,6 +408,6 @@ dsh plugin --profile web remove dsh-codex-subscription
   </picture>
 </a>
 
-[MIT](LICENSE)
+[MITNC-1.0](LICENSE)
 
 [![powered by dsh](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)

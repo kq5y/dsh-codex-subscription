@@ -37,7 +37,7 @@ test('all README languages retain navigation, installation commands, media and s
     const navigation = languages.map(([path, name]) => path === current ? `**${name}**` : `[${name}](${path})`).join(' · ')
     const menus = body.split('\n').filter(line => line.includes(' · ') && /\]\(README(?:\.[\w-]+)?\.md\)/u.test(line))
     assert.ok(menus.includes(navigation), `${file}: language order follows DSH`)
-    for (const menu of menus) assert.ok(menu === navigation || menu === `${navigation} · [MIT](LICENSE)`, file)
+    for (const menu of menus) assert.ok(menu === navigation || menu === `${navigation} · [MITNC-1.0](LICENSE)`, file)
     for (const match of body.matchAll(/\]\((#[^)]+|(?:docs\/[^)]+|LICENSE|CONTRIBUTING\.md|SECURITY\.md))\)/gu)) {
       const [path, fragment] = match[1].split('#')
       if (path) assert.ok(existsSync(resolve(root, path)), `${file}: ${path}`)
@@ -71,8 +71,8 @@ test('each README links to a complete localized changelog entry', () => {
     assert.ok(changelog.includes(anchor), name)
     const section = changelog.split(anchor)[1].split('<a id=')[0]
     assert.equal(section.match(/^#### /gmu)?.length, 4, name)
-    assert.match(section, /Windows/u)
-    assert.match(section, /Skydive/u)
+    assert.match(section, /#306/u, name)
+    assert.match(section, /#307/u, name)
   }
 })
 

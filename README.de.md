@@ -13,7 +13,7 @@ Melde dich mit ChatGPT Plus / Pro an, um GPT-6 und andere Codex-Modelle, Konting
 [![CI](https://github.com/WSL043/dsh-codex-subscription/actions/workflows/ci.yml/badge.svg)](https://github.com/WSL043/dsh-codex-subscription/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/dsh-codex-subscription?logo=npm&label=npm)](https://www.npmjs.com/package/dsh-codex-subscription)
 [![npm-Downloads insgesamt](https://img.shields.io/npm/dt/dsh-codex-subscription?logo=npm&label=total%20downloads)](https://www.npmjs.com/package/dsh-codex-subscription)
-[![MIT](https://img.shields.io/badge/license-MIT-111111.svg)](LICENSE)
+[![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-111111.svg)](LICENSE)
 [![Stern](https://img.shields.io/github/stars/WSL043/dsh-codex-subscription?style=flat&logo=github&label=Star)](https://github.com/WSL043/dsh-codex-subscription/stargazers)
 
 [Highlights](#highlights) · [Installation](#install) · [Bilder und Skizzieren](#images-and-sketching) · [Fernsteuerung per Smartphone](#phone-remote-control-beta) · [Alle Funktionen](#all-features) · [Benutzerhandbuch](docs/GUIDE.en.md) · [Fehlerbehebung](#troubleshooting) · [Agent](#agent-reference)
@@ -25,13 +25,14 @@ Melde dich mit ChatGPT Plus / Pro an, um GPT-6 und andere Codex-Modelle, Konting
 > [!NOTE]
 > **Wartungsfrequenz**: Da der Maintainer GPT / Codex im Alltag kaum noch nutzt, werden reguläre Updates und neue Funktionen seltener erscheinen (wichtige Kompatibilitäts- und Fehlerbehebungen erfolgen weiterhin nach Bedarf). Pull Requests sind willkommen.
 
-## Neu in dieser Version · v3.5.0
+## Neu in dieser Version · v3.6.1
 
-- Lege die Standard-Denkstufe je Modell und die im Eingabefeld sichtbaren Stufen getrennt fest. Du kannst mehrere Einträge markieren und das Menü mit Esc schließen. Die manuelle Auswahl im Gespräch hat Vorrang.
-- Neben dem Eingabefeld siehst du Verbindungsstatus, Wartezeiten, Teilaufgaben und Cloud-Komprimierung. Sortiere Referenzbilder unter Mehr in der Bildansicht. Wähle mit Umschalt mehrere Objekte zum Ausrichten aus oder arbeite mit einem früheren Stand weiter.
-- Skydive für Windows ist standardmäßig aus. Prüfe zuerst den Status. Aufgaben und Fensteraufnahmen erfordern eine ausdrückliche Freigabe. Aufgaben können den gesamten Desktop steuern und ChatGPT-Kontingent verbrauchen.
+- Behebt den v3.6.0-Deadlock der Konten-Warteschlange beim Start mit abgelaufenem oder bald ablaufendem OAuth-Token (#306).
+- Behebt das vertikale Abschneiden von Eingabetext und Cursor bei aktiviertem Bildbetrachter und angehängten Bildern (#307) und schützt native Wiederholen-Klicks.
+- Härtet die Konten-Proxy-Isolierung über Modell-Streams, Multi-Konto-Nutzung, Unteraufgaben und Remote Control inklusive striktem Fail-Closed bei beschädigter Proxy-Konfiguration.
+- Fügt dauerhafte Kaltstart-Prüfungen für abgelaufene OAuth-Tokens (#306) und reale Chrome-Layout-Tests (#307) hinzu.
 
-[Änderungsprotokoll](CHANGELOG.md#v350-de) · [GitHub Release](https://github.com/WSL043/dsh-codex-subscription/releases/tag/v3.5.0)
+[Änderungsprotokoll](CHANGELOG.md#v361-de) · [GitHub Release](https://github.com/WSL043/dsh-codex-subscription/releases/tag/v3.6.1)
 
 <a id="highlights"></a>
 
@@ -76,7 +77,7 @@ Die Node.js-Anforderungen für CLI und Web findest du in der [offiziellen DSH-An
 2. Füge diesen Paketnamen einschließlich Version in das Feld **Paketname oder Adresse** ein:
 
    ```text
-   dsh-codex-subscription@3.5.0
+   dsh-codex-subscription@3.6.1
    ```
 
 3. Klicke auf **Installieren** und warte, bis der Vorgang abgeschlossen ist. Folge den Anweisungen auf der Seite; speichere deine Arbeit, bevor du neu startest, falls du dazu aufgefordert wirst.
@@ -93,7 +94,7 @@ Warum die Version angegeben ist: Auf der Plugin-Seite von DSH werden nur Version
 <summary>Installation über das Terminal (mit einem vorhandenen dsh-Befehl)</summary>
 
 ```sh
-dsh plugin --profile web add dsh-codex-subscription@3.5.0
+dsh plugin --profile web add dsh-codex-subscription@3.6.1
 ```
 
 Folge den Anweisungen zum Neustart und melde dich anschließend unter **Einstellungen → Codex** an. Sowohl die Plugins-Seite als auch das Terminal verwenden die Installationsverwaltung von DSH.
@@ -106,7 +107,7 @@ Folge den Anweisungen zum Neustart und melde dich anschließend unter **Einstell
 Melde dich an und wähle in Web ein Codex-Modell aus. Installiere anschließend dasselbe Plugin im Headless-Profil:
 
 ```sh
-dsh plugin --profile headless add dsh-codex-subscription@3.5.0
+dsh plugin --profile headless add dsh-codex-subscription@3.6.1
 dsh --profile headless "Reply with only the word: ok"
 ```
 
@@ -353,7 +354,7 @@ Suche dieses Plugin auf der DSH-Seite **Plugins** und verwende dort die Aktion z
 <summary>Terminalbefehle</summary>
 
 ```sh
-dsh plugin --profile web update dsh-codex-subscription@3.5.0
+dsh plugin --profile web update dsh-codex-subscription@3.6.1
 ```
 
 Nur ausführen, wenn du deinstallieren möchtest:
@@ -371,7 +372,7 @@ dsh plugin --profile web remove dsh-codex-subscription
 <details>
 <summary>In welchem Zusammenhang steht dies mit dem offiziellen Codex-Bundle (dsh-hooks-codex) in der Plugin-Liste?</summary>
 
-Sie sind unabhängig voneinander und können gemeinsam installiert werden. Mit den offiziellen Codex- / Claude Code-Bundles kann DSH Hooks-Konfigurationen im Codex- oder Claude Code-Stil ausführen (Skripte, die vor und nach Tool-Aufrufen laufen). Dieses Plugin meldet dich mit deinem ChatGPT-Abo an und stellt Codex-Modelle, Kontingent, Suche, Bilder und Fernsteuerung per Smartphone bereit.
+Sie sind unabhängig voneinander und können gemeinsam installiert werden. Mit den offiziellen Hooks-Bundles kann DSH Hooks-Konfigurationen im Codex- und verwandten Stilen ausführen (Skripte, die vor und nach Tool-Aufrufen laufen). Dieses Plugin meldet dich mit deinem ChatGPT-Abo an und stellt Codex-Modelle, Kontingent, Suche, Bilder und Fernsteuerung per Smartphone bereit.
 
 </details>
 
@@ -410,7 +411,7 @@ Die CLI wird nur für unabhängige Teilaufgaben mit Codex (Abo) benötigt. Chat,
 
 ## Projekt und Support
 
-- **Nur ChatGPT-/Codex-Abo**, mit ausführlichen Funktionen: Kontingent und Prognosen, Bilder und Skizzen, Teilaufgaben, Diagnosedaten. Andere Abos wie Claude oder Grok sind nicht Gegenstand des Projekts.
+- **Nur ChatGPT-/Codex-Abo**, mit ausführlichen Funktionen: Kontingent und Prognosen, Bilder und Skizzen, Teilaufgaben, Diagnosedaten. Abos anderer Anbieter sind nicht Gegenstand des Projekts.
 - **Fehler werden ausdrücklich gemeldet**: Anfragen weichen niemals stillschweigend auf einen anderen kostenpflichtigen Zugangsweg aus, und Kontingentzeiträume, die das Konto nicht zurückgibt, werden niemals erfunden.
 - **Folgt den offiziellen DSH-Versionen**: Jede Version wird durchgängig (Installation, Start, Entfernung, Neuinstallation) mit offiziellen DSH-Kanälen wie latest und next getestet; verifizierte Versionen sind in den [Kompatibilitätshinweisen](docs/DEVELOPMENT.md#compatibility) festgehalten.
 - Modelle, Kontingent und Funktionen hängen davon ab, was dein Konto tatsächlich zurückgibt; das ChatGPT-Backend und DSH können sich unabhängig voneinander ändern.
@@ -432,6 +433,6 @@ Wenn dir dieses Projekt nützlich ist, hilft der [Stern-Button](https://github.c
   </picture>
 </a>
 
-[中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [Español](README.es.md) · [Français](README.fr.md) · **Deutsch** · [Русский](README.ru.md) · [Português](README.pt.md) · [MIT](LICENSE)
+[中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [Español](README.es.md) · [Français](README.fr.md) · **Deutsch** · [Русский](README.ru.md) · [Português](README.pt.md) · [MITNC-1.0](LICENSE)
 
 [![powered by dsh](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)

@@ -13,7 +13,7 @@
 [![CI](https://github.com/WSL043/dsh-codex-subscription/actions/workflows/ci.yml/badge.svg)](https://github.com/WSL043/dsh-codex-subscription/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/dsh-codex-subscription?logo=npm&label=npm)](https://www.npmjs.com/package/dsh-codex-subscription)
 [![total npm downloads](https://img.shields.io/npm/dt/dsh-codex-subscription?logo=npm&label=total%20downloads)](https://www.npmjs.com/package/dsh-codex-subscription)
-[![MIT](https://img.shields.io/badge/license-MIT-111111.svg)](LICENSE)
+[![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-111111.svg)](LICENSE)
 [![Star](https://img.shields.io/github/stars/WSL043/dsh-codex-subscription?style=flat&logo=github&label=Star)](https://github.com/WSL043/dsh-codex-subscription/stargazers)
 
 [Основные возможности](#highlights) · [Установка](#install) · [Изображения и рисование](#images-and-sketching) · [Удалённое управление с телефона](#phone-remote-control-beta) · [Все возможности](#all-features) · [Руководство пользователя (на английском)](docs/GUIDE.en.md) · [Решение проблем (на английском)](#troubleshooting) · [Agent](#agent-reference)
@@ -25,13 +25,14 @@
 > [!NOTE]
 > **Частота обновлений**: Автор сейчас редко использует GPT / Codex в повседневной работе, поэтому регулярные обновления и новые функции будут выходить реже (критические исправления и совместимость продолжат поддерживаться по мере необходимости). Приветствуются PR.
 
-## Что нового · v3.5.0
+## Что нового · v3.6.1
 
-- Задайте уровень рассуждения по умолчанию для каждой модели и выберите уровни, доступные в поле ввода. Отметьте несколько пунктов и нажмите Esc. Ручной выбор в беседе имеет приоритет.
-- Панель рядом с полем ввода показывает подключение, ожидание квоты, подзадачи и облачное сжатие. Меняйте порядок образцов в меню «Ещё» просмотрщика изображений. На холсте выделяйте объекты с Shift для выравнивания или продолжайте работу с прежней версии.
-- Skydive для Windows по умолчанию выключен. Сначала проверьте состояние. Отправка задач и снимок окна требуют явного разрешения. Задачи могут управлять всем рабочим столом и расходовать квоту ChatGPT.
+- Исправлена взаимоблокировка очереди аккаунтов в v3.6.0 при обновлении истёкшего или истекающего OAuth-токена на старте (#306).
+- Исправлена вертикальная обрезка текста и курсора при включённом просмотре изображений и прикреплённых картинках (#307), сохранена нативная кнопка повтора при ошибке загрузки.
+- Усилена изоляция прокси по аккаунтам в запросах к моделям, проверке квот, подзадачах и Remote Control со строгим fail-closed при повреждённой конфигурации прокси.
+- В приёмочные скрипты добавлены постоянные проверки старта с истёкшим OAuth (#306) и реальной вёрстки в Chrome (#307).
 
-[История изменений](CHANGELOG.md#v350-ru) · [GitHub Release](https://github.com/WSL043/dsh-codex-subscription/releases/tag/v3.5.0)
+[История изменений](CHANGELOG.md#v361-ru) · [GitHub Release](https://github.com/WSL043/dsh-codex-subscription/releases/tag/v3.6.1)
 
 <a id="highlights"></a>
 
@@ -76,7 +77,7 @@
 2. Вставьте имя этого пакета вместе с его версией в поле **Package name or address**:
 
    ```text
-   dsh-codex-subscription@3.5.0
+   dsh-codex-subscription@3.6.1
    ```
 
 3. Нажмите **Install** и дождитесь завершения. Следуйте инструкциям на странице; если будет предложено перезапустить приложение, перед этим сохраните свою работу.
@@ -93,7 +94,7 @@
 <summary>Установка через терминал (если команда dsh уже установлена)</summary>
 
 ```sh
-dsh plugin --profile web add dsh-codex-subscription@3.5.0
+dsh plugin --profile web add dsh-codex-subscription@3.6.1
 ```
 
 Следуйте инструкциям по перезапуску, затем войдите в систему в разделе **Настройки → Codex**. И страница «Плагины», и терминал используют систему управления установками DSH.
@@ -106,7 +107,7 @@ dsh plugin --profile web add dsh-codex-subscription@3.5.0
 Войдите в систему и выберите модель Codex в Web, затем установите тот же плагин в профиле Headless:
 
 ```sh
-dsh plugin --profile headless add dsh-codex-subscription@3.5.0
+dsh plugin --profile headless add dsh-codex-subscription@3.6.1
 dsh --profile headless "Reply with only the word: ok"
 ```
 
@@ -353,7 +354,7 @@ DSH управляет диалогами, подтверждениями инс
 <summary>Команды терминала</summary>
 
 ```sh
-dsh plugin --profile web update dsh-codex-subscription@3.5.0
+dsh plugin --profile web update dsh-codex-subscription@3.6.1
 ```
 
 Запускайте только в том случае, если хотите удалить плагин:
@@ -371,7 +372,7 @@ dsh plugin --profile web remove dsh-codex-subscription
 <details>
 <summary>Как это связано с официальным пакетом Codex (dsh-hooks-codex) в списке плагинов?</summary>
 
-Они не связаны, и их можно установить вместе. Официальные пакеты Codex / Claude Code позволяют DSH выполнять конфигурации хуков в стиле Codex или Claude Code (скрипты, запускаемые до и после вызовов инструментов). Этот плагин выполняет вход через подписку ChatGPT и предоставляет модели Codex, квоту, поиск, создание изображений и удалённое управление с телефона.
+Они не связаны, и их можно установить вместе. Официальные пакеты хуков позволяют DSH выполнять конфигурации хуков в стиле Codex и совместимых форматов (скрипты, запускаемые до и после вызовов инструментов). Этот плагин выполняет вход через подписку ChatGPT и предоставляет модели Codex, квоту, поиск, создание изображений и удалённое управление с телефона.
 
 </details>
 
@@ -410,7 +411,7 @@ CLI требуется только для независимых подзада
 
 ## Проект и поддержка
 
-- **Только подписка ChatGPT / Codex**, глубокая проработка: квота и прогнозирование, изображения и наброски, подзадачи, диагностика. Другие подписки, например Claude или Grok, не входят в область проекта.
+- **Только подписка ChatGPT / Codex**, глубокая проработка: квота и прогнозирование, изображения и наброски, подзадачи, диагностика. Подписки других провайдеров не входят в область проекта.
 - **Явно сообщает об ошибках**: запросы никогда незаметно не переключаются на другой платный способ, а окна квоты, которые аккаунт не возвращает, никогда не выдумываются.
 - **Следит за официальными выпусками DSH**: каждый выпуск полностью проверяется (установка, запуск, удаление, повторная установка) в официальных каналах DSH, таких как latest и next; проверенные версии указаны в [заметках о совместимости](docs/DEVELOPMENT.md#compatibility).
 - Модели, квота и функции зависят от фактических данных, возвращаемых вашим аккаунтом; бэкенд ChatGPT и DSH могут меняться независимо друг от друга.
@@ -432,6 +433,6 @@ CLI требуется только для независимых подзада
   </picture>
 </a>
 
-[中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · **Русский** · [Português](README.pt.md) · [MIT](LICENSE)
+[中文](README.md) · [English](README.en.md) · [日本語](README.ja.md) · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · **Русский** · [Português](README.pt.md) · [MITNC-1.0](LICENSE)
 
 [![powered by dsh](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)

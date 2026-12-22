@@ -1,13 +1,13 @@
 export const CHANNEL = '/codex-subscription'
 export const RPC_ENDPOINTS = Object.freeze([
   'status', 'login/start', 'login/status', 'login/submit', 'login/cancel', 'logout',
-  'account/select', 'account/remove', 'usage', 'usage/accounts', 'usage/history', 'usage/profile', 'diagnostics',
+  'account/select', 'account/remove', 'proxy/status', 'proxy/save', 'proxy/test', 'usage', 'usage/accounts', 'usage/history', 'usage/profile', 'diagnostics',
   'preferences/status', 'preferences/models', 'preferences/update',
   'default-model/status', 'default-model/select', 'default-model/reset',
   'predictions/generate', 'predictions/models',
   'runtime/status', 'runtime/install', 'runtime/remove', 'runtime/cancel',
   'storage/originals', 'activity/web', 'subagent/check', 'activity/status', 'image/recover', 'activity/cancel-wait',
-  'persistent/status', 'persistent/wake',
+  'persistent/status', 'persistent/wake', 'skydive/check',
   'storage/status', 'storage/clear-forecast',
   'voice/start', 'voice/stop', 'voice/status', 'voice/playback', 'voice/preview', 'voice/catalog',
   'voice/native/probe', 'voice/native/start', 'voice/native/status', 'voice/native/control', 'voice/native/stop',

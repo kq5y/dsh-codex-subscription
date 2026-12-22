@@ -130,8 +130,20 @@ test('client preference controller supports the optional field without changing 
 test('foreground provider requests forward only an advertised program and keep explicit selections off WebSocket continuation', async () => {
   let selected = 'daybreak_blue', allowed = available, sent = 0
   const native = openaiCodexProvider()
-  const transportOptions = []
+  const transportOptions = [], prepared = [], routedAccounts = []
   const provider = openaiCodexSubscriptionProvider({
+    resolveAccountForToken: async token => {
+      assert.equal(token, 'test-token')
+      return 'account-a'
+    },
+    connection: { async prepare(options, { allowWebSocket }) {
+      prepared.push({ accountId: options.accountId, allowWebSocket })
+      return { options }
+    } },
+    runNetwork: async (_area, operation, network) => {
+      routedAccounts.push(network.accountId)
+      return operation()
+    },
     resolveConversationPreferences: () => ({ ...standard, cyberAccessProgram: selected }),
     catalog: { metadata: () => ({}), requestCyberAccessPrograms: async (model, token) => {
       assert.equal(model, slug)
@@ -166,4 +178,7 @@ test('foreground provider requests forward only an advertised program and keep e
   await assert.rejects(request(), /unavailable/)
   assert.equal(sent, 3)
   assert.equal((await request('title')).access_programs, undefined)
+  assert.deepEqual(prepared, [false, false, true, false, true].map(allowWebSocket => ({ accountId: 'account-a', allowWebSocket })))
+  assert.ok(routedAccounts.length > 0)
+  assert.ok(routedAccounts.every(accountId => accountId === 'account-a'), 'explicit program routing must keep the resolved account isolation')
 })

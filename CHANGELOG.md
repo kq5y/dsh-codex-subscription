@@ -1,6 +1,508 @@
 # Changelog
 
-[中文](#v350-zh) · [English](#v350-en) · [日本語](#v350-ja) · [Español](#v350-es) · [Français](#v350-fr) · [Deutsch](#v350-de) · [Русский](#v350-ru) · [Português](#v350-pt)
+[中文](#v361-zh) · [English](#v361-en) · [日本語](#v361-ja) · [Español](#v361-es) · [Français](#v361-fr) · [Deutsch](#v361-de) · [Русский](#v361-ru) · [Português](#v361-pt)
+
+## [v3.6.1](https://github.com/WSL043/dsh-codex-subscription/releases/tag/v3.6.1)
+
+[Compare with v3.6.0](https://github.com/WSL043/dsh-codex-subscription/compare/v3.6.0...v3.6.1) · [Earlier releases](https://github.com/WSL043/dsh-codex-subscription/releases)
+
+<a id="v361-zh"></a>
+
+### 中文
+
+#### 修复 OAuth 令牌续期死锁（#306）
+
+修复 v3.6.0 中当激活账号访问令牌已过期或临期（5 分钟预留窗口内）时，启动阶段的模型目录刷新在持有账号串行队列与 DSH 凭据写锁（`.credentials.yaml.lock`）期间回查 `activeId()` 导致的重入死锁。刷新流程现直接将目标账号 ID 传入网络作用域并增加重入防护与超时边界，确保刷新成功或失败均立即释放凭据锁。
+
+#### 修复开启图片查看器后输入框文字裁切（#307）
+
+修复开启「图片查看器」并在输入框添加图片后，`.codexDraftMedia` 的 `flex-basis: 100%` 在 DSH 纵向输入卡片中挤压文本滚动区导致输入文字与光标被纵向裁切的问题；同时为附件信息条设置高度上限，并跳过上传失败缩略图的点击拦截以保留 DSH 原生重试与拒绝提示按钮。
+
+#### 账号代理隔离与子任务并发加固
+
+- 模型 SSE/WebSocket、多账号用量读取、子任务刷新及远程控制现均按捕获的本地账号 ID 严格绑定代理，切号或轮换令牌时不再跨账号串用代理，隔离模式下未识别令牌与损坏/非法代理配置文件均严格 Fail-Closed。
+- `DSH_CODEX_SSE_PROXY` 不再绕过单账号隔离；语音试听与远程图片签名上传纳入账号代理路由；子任务补充小写 `https_proxy` 环境变量并修复已轮换令牌误扣减 5 分钟有效期的缺陷；SSE 代理连接池按「账号 + 代理地址」独立建池以避免主线故障时备线连接抖动。
+
+#### 实机验收与回归测试增强
+
+在官方隔离宿主验收脚本中新增过期 OAuth 令牌冷启动检查（#306），并在真实 Chrome 浏览器 UX 验收脚本中新增单图/多图中文输入布局与上传失败缩略图重试断言（#307）。
+
+<a id="v361-en"></a>
+
+### English
+
+#### Fixed OAuth refresh vault deadlock (#306)
+
+Fixed a v3.6.0 regression where startup model-catalog refresh with an expired or near-expiry token called `activeId()` while holding `DshOAuthAccountVault`'s serialized queue and DSH's `.credentials.yaml.lock`, deadlocking DSH Web/Desktop startup. Refresh callbacks now pass the target account ID directly into the network scope with re-entrancy protection and bounded refresh deadlines so credential locks always release cleanly.
+
+#### Fixed composer text clipping with Image Viewer enabled (#307)
+
+Fixed vertical clipping of typed text and caret in DSH's column-flex composer card when **Image viewer** is enabled and images are attached (caused by `flex-basis: 100%` on `.codexDraftMedia`). Bounded the metadata strip height for multi-image drafts and stopped intercepting clicks on failed-upload thumbnails so native retry and refusal controls continue to work.
+
+#### Per-account proxy isolation and concurrency hardening
+
+- Bound model SSE/WebSocket turns, multi-account usage reads, Codex subagents, and Remote Control enrollments strictly to their captured local vault account ID so account switches never cross-route proxies; unrecognized tokens under isolation and malformed/empty entries in `account-proxies.json` now fail closed.
+- Prevented `DSH_CODEX_SSE_PROXY` from bypassing per-account isolation, routed voice preview and remote signed image uploads through account proxies, set lowercase `https_proxy`/`http_proxy`/`all_proxy` for subagents, fixed already-rotated subagent refreshes subtracting the 5-minute expiry skew, and keyed SSE proxy pools by `account + proxy URI` to avoid thrashing healthy backup tunnels.
+
+#### Hardened real-host and browser acceptance
+
+Added an expired-OAuth cold-start check (#306) to `scripts/accept-official-host.mjs` and real Chrome column-flex layout + failed-upload retry assertions (#307) to `scripts/accept-composer-ux.mjs`.
+
+<a id="v361-ja"></a>
+
+### 日本語
+
+#### OAuth トークン更新時のデッドロック修正（#306）
+
+v3.6.0 で期限切れ・期限間近のトークンがある状態で起動すると、資格情報書き込みロック保持中に `activeId()` が再入して DSH の起動・Web ログインが停止する不具合を修正しました。対象アカウント ID をネットワークスコープへ直接渡し、再入保護と更新タイムアウトを導入しました。
+
+#### 画像ビューア有効時の入力欄テキスト切り抜き修正（#307）
+
+画像ビューア有効時に画像を添付すると、`.codexDraftMedia` の `flex-basis: 100%` が DSH の縦フレックス入力欄を圧迫して入力文字が縦方向に切り抜かれる問題を修正しました。情報行の高さを制限し、アップロード失敗サムネイルのクリックは DSH 標準の再試行へ通すようにしました。
+
+#### アカウント別プロキシ分離と並行処理の強化
+
+モデル通信・複数アカウント利用枠・サブタスク・Remote Control をローカルアカウント ID に厳格バインドし、アカウント切替時のプロキシ混線を防止しました。破損した `account-proxies.json` は Fail-Closed とし、`DSH_CODEX_SSE_PROXY` による分離バイパス・接続プールの予備回線再生成・サブタスク有効期限ズレも併せて修正しました。
+
+#### 実機受け入れテストの強化
+
+公式隔離 DSH 受け入れスクリプトに期限切れトークン起動検証（#306）を、ブラウザ UX 検証に実 Chrome レイアウトおよび失敗サムネイル透過検証（#307）を恒久追加しました。
+
+<a id="v361-es"></a>
+
+### Español
+
+#### Corrección de interbloqueo al renovar OAuth (#306)
+
+Se corrigió la regresión de v3.6.0 en la que la renovación de tokens OAuth caducados al iniciar volvía a entrar en la cola del almacén de cuentas y retenía `.credentials.yaml.lock`. Ahora el ID de cuenta se propaga directamente al ámbito de red con protección frente a reentradas y plazos acotados.
+
+#### Corrección de recorte vertical de texto con el visor de imágenes (#307)
+
+Se eliminó `flex-basis: 100%` de `.codexDraftMedia` para evitar que aplaste el área de texto al adjuntar imágenes con el visor activado, se acotó su altura para múltiples adjuntos y se dejó de interceptar el botón nativo de reintento en subidas fallidas.
+
+#### Endurecimiento de aislamiento de proxy y concurrencia
+
+Se vincularon estrictamente las peticiones de modelo, uso multi-cuenta, subtareas y Remote Control al ID local de cuenta, evitando fugas entre proxies al cambiar de cuenta, haciendo fail-closed las configuraciones de proxy dañadas e impidiendo que `DSH_CODEX_SSE_PROXY` omita el aislamiento por cuenta.
+
+#### Cobertura ampliada de aceptación real
+
+Se añadieron comprobaciones permanentes de arranque en frío con OAuth caducado (#306) y pruebas reales de maquetación en Chrome (#307) a los scripts de aceptación.
+
+<a id="v361-fr"></a>
+
+### Français
+
+#### Correction du blocage de renouvellement OAuth (#306)
+
+Correction de la régression v3.6.0 où le rafraîchissement d’un jeton OAuth expiré au démarrage réentrait dans la file du coffre de comptes et bloquait `.credentials.yaml.lock`. L’identifiant du compte est désormais transmis directement au transport réseau avec garde de réentrance et délai borné.
+
+#### Correction du rognage du texte avec la visionneuse d’images (#307)
+
+Suppression de `flex-basis: 100%` sur `.codexDraftMedia` qui écrasait la zone de saisie verticale lorsqu’une image était jointe, ajout d’une hauteur maximale pour les pièces jointes multiples et respect du clic natif de réessai sur les miniatures en échec.
+
+#### Renforcement de l’isolation proxy par compte
+
+Liaison stricte des flux modèle, relevés multi-comptes, sous-tâches et Remote Control à l’ID local du compte ; mode fail-closed strict sur `account-proxies.json` corrompu, blocage du contournement par `DSH_CODEX_SSE_PROXY` et stabilisation du pool SSE de secours.
+
+#### Tests d’acceptation renforcés
+
+Ajout permanent du test de démarrage avec jeton expiré (#306) et de la vérification de mise en page réelle dans Chrome (#307) aux scripts d’acceptation.
+
+<a id="v361-de"></a>
+
+### Deutsch
+
+#### Deadlock bei OAuth-Token-Erneuerung behoben (#306)
+
+Behebt die v3.6.0-Regression, bei der ein abgelaufenes OAuth-Token beim Start über `activeId()` erneut in die Konten-Warteschlange eintrat und `.credentials.yaml.lock` blockierte. Die Ziel-Konto-ID wird nun direkt mit Reentrancy-Schutz und Zeitlimit an den Netzwerk-Scope übergeben.
+
+#### Textabschneidung im Eingabefeld mit Bildbetrachter behoben (#307)
+
+Entfernt `flex-basis: 100%` von `.codexDraftMedia`, damit das Textfeld beim Anhängen von Bildern nicht mehr vertikal gequetscht wird, begrenzt die Höhe bei vielen Anhängen und lässt native Wiederholen-Klicks auf fehlgeschlagenen Uploads durch.
+
+#### Härtung von Proxy-Isolierung und Nebenläufigkeit
+
+Bindet Modellanfragen, Multi-Konto-Nutzung, Unteraufgaben und Remote Control strikt an die lokale Konto-ID, setzt striktes Fail-Closed für beschädigte `account-proxies.json`, verhindert eine Umgehung über `DSH_CODEX_SSE_PROXY` und stabilisiert Backup-SSE-Pools.
+
+#### Erweiterte Akzeptanzprüfungen
+
+Fügt dauerhafte Prüfungen für abgelaufene OAuth-Tokens beim Kaltstart (#306) sowie reale Chrome-Layout-Tests (#307) in die Akzeptanzskripte ein.
+
+<a id="v361-ru"></a>
+
+### Русский
+
+#### Исправлена взаимоблокировка при обновлении OAuth-токена (#306)
+
+Исправлена регрессия v3.6.0, при которой обновление истёкшего OAuth-токена на старте повторно входило в очередь хранилища аккаунтов через `activeId()` и удерживало `.credentials.yaml.lock`. Идентификатор аккаунта теперь передаётся напрямую в сетевой контекст с защитой от реентрантности и таймаутом.
+
+#### Исправлена обрезка текста в поле ввода при просмотре изображений (#307)
+
+Удалено `flex-basis: 100%` у `.codexDraftMedia`, сжимавшее текстовую область по вертикали при прикреплении изображений; ограничена высота строки метаданных и прекращён перехват кликов по миниатюрам с ошибкой загрузки.
+
+#### Усиление изоляции прокси по аккаунтам
+
+Запросы к моделям, проверка квот, подзадачи и Remote Control жёстко привязаны к локальному ID аккаунта; повреждённый `account-proxies.json` переведён в строгий fail-closed, исключён обход через `DSH_CODEX_SSE_PROXY` и стабилизирован пул резервных SSE-соединений.
+
+#### Расширенные приёмочные проверки
+
+В приёмочные скрипты на постоянной основе добавлены проверка холодного старта с истёкшим токеном (#306) и проверка реальной вёрстки в Chrome (#307).
+
+<a id="v361-pt"></a>
+
+### Português
+
+#### Correção de deadlock na renovação OAuth (#306)
+
+Corrigida a regressão da v3.6.0 em que a renovação de tokens OAuth expirados na inicialização reentrava na fila do cofre de contas e travava `.credentials.yaml.lock`. O ID da conta agora é propagado diretamente para o escopo de rede com proteção contra reentrância e prazo limitado.
+
+#### Correção de recorte de texto no campo de entrada com o visualizador de imagens (#307)
+
+Removido `flex-basis: 100%` de `.codexDraftMedia` que comprimia verticalmente o texto digitado ao anexar imagens, limitada a altura da faixa de metadados e liberado o clique nativo de nova tentativa em miniaturas com falha de envio.
+
+#### Reforço do isolamento de proxy por conta
+
+Requisições de modelo, leitura de uso multi-conta, subtarefas e Remote Control agora ficam estritamente vinculados ao ID local da conta; `account-proxies.json` corrompido opera em fail-closed, `DSH_CODEX_SSE_PROXY` não contorna o isolamento e o pool SSE reserva foi estabilizado.
+
+#### Cobertura ampliada de aceitação
+
+Adicionados testes permanentes de inicialização com OAuth expirado (#306) e de layout real no Chrome (#307) nos scripts de aceitação.
+
+## [v3.6.0](https://github.com/WSL043/dsh-codex-subscription/releases/tag/v3.6.0)
+
+[Compare with v3.5.1](https://github.com/WSL043/dsh-codex-subscription/compare/v3.5.1...v3.6.0) · [Earlier releases](https://github.com/WSL043/dsh-codex-subscription/releases)
+
+<a id="v360-zh"></a>
+
+### 中文
+
+#### 账号代理隔离（防风控）
+
+在「设置 → Codex 订阅 → 开始」账号卡片底部新增可折叠的账号代理隔离设置，支持为插件默认路由及每个已保存账号单独指定标准 HTTP/HTTPS 主代理与可选备用代理。已绑定代理的账号采用严格隔离（Fail-Closed），绝不静默回退到本机直连、系统代理或其他账号代理；模型 SSE 连接池按账号独立建池，凭证在 RPC 与界面中全程脱敏（感谢 [@240xu](https://github.com/240xu) 在 [#305](https://github.com/WSL043/dsh-codex-subscription/pull/305) 提出场景与思路）。
+
+#### 额度自动重试与 PTC 模式修复
+
+- 开启「额度重置后自动重试」后，若所有已耗尽窗口（含即将重置的周窗口）均在 6 小时等待上限内重置，会自动等待恢复后重试；会话活动面板支持 `Xh Ym` 多小时倒计时显示（#304）。
+- 修复 Ultra 档在 PTC（Programmatic Tool Calling）模式下调用子任务时的作用域绑定问题（#302）。
+
+#### Windows Skydive 稳健性
+
+加固 Windows Skydive 辅助程序的进程枚举与句柄回收，新增回执文本稳定等待重试与更多列表/引用回执格式支持。
+
+#### 许可证更新
+
+许可证切换为 `MIT + NO CLAUDE License (MITNC-1.0)`（既有外部社区 MIT 贡献保留于 `THIRD_PARTY_NOTICES.md`）。
+
+<a id="v360-en"></a>
+
+### English
+
+#### Per-account proxy isolation
+
+Added a collapsible **Account proxy isolation** section under **Settings → Codex → Start** to assign standard HTTP/HTTPS primary and optional backup proxies for the plugin default route and each saved account. Bound accounts are strictly fail-closed (never silently falling back to host IP, OS proxy, or another account's proxy), model SSE/HTTP2 pools isolate sockets per account, and embedded proxy passwords stay masked across RPC, UI, and logs (thanks to [@240xu](https://github.com/240xu) for raising the use case and design idea in [#305](https://github.com/WSL043/dsh-codex-subscription/pull/305)).
+
+#### Quota auto-retry and PTC mode fixes
+
+- Automatic quota retry now waits when every exhausted window—including an imminent weekly window—resets within the six-hour wait cap, and session activity formats multi-hour countdowns cleanly (#304).
+- Fixed Ultra preset subagent delegation under PTC (Programmatic Tool Calling) mode by resolving scoped tool bindings reliably (#302).
+
+#### Windows Skydive hardening
+
+Hardened the Windows Skydive helper with per-process error isolation, handle disposal, a post-Stop text settle retry loop, and broader receipt formatting support.
+
+#### License update
+
+Switched the project license to `MIT + NO CLAUDE License (MITNC-1.0)` while preserving prior third-party MIT notices in `THIRD_PARTY_NOTICES.md`.
+
+<a id="v360-ja"></a>
+
+### 日本語
+
+#### アカウント別プロキシ分離
+
+「設定 → Codex → はじめに」のアカウントカード下部に折りたたみ式の「アカウント別プロキシ分離」を追加しました。プラグイン既定および各アカウントに標準 HTTP/HTTPS の主・予備プロキシを設定でき、厳格分離（Fail-Closed）・アカウント別接続プール分離・パスワードのマスク表示に対応します。
+
+#### 利用枠自動再試行と PTC モード修正
+
+- 「利用枠リセット後に再試行」で、週枠を含むすべての枯渇枠が 6 時間以内にリセットされる場合に自動待機して再試行するよう改善し、長時間カウントダウン表示に対応しました（#304）。
+- PTC モードで Ultra のサブタスク委譲が失敗する問題を修正しました（#302）。
+
+#### Windows Skydive 強化
+
+Windows Skydive ヘルパーのプロセス列挙・ハンドル解放・テキスト取得リトライを強化しました。
+
+#### ライセンス更新
+
+ライセンスを `MIT + NO CLAUDE License (MITNC-1.0)` へ更新しました（既存の外部コミュニティによる MIT 貢献は `THIRD_PARTY_NOTICES.md` に保持）。
+
+<a id="v360-es"></a>
+
+### Español
+
+#### Aislamiento de proxy por cuenta
+
+Se añadió una sección desplegable en **Ajustes → Codex → Inicio** para configurar proxies HTTP/HTTPS principales y de respaldo por cuenta y por defecto, con aislamiento estricto fail-closed, grupos de conexión separados por cuenta y credenciales enmascaradas.
+
+#### Correcciones de reintento por cuota y modo PTC
+
+- El reintento automático de cuota ahora espera también cuando el límite semanal se restablece dentro del tope de 6 horas, con cuenta regresiva legible en horas (#304).
+- Se corrigió la delegación de subtareas de Ultra en modo PTC (#302).
+
+#### Estabilidad de Skydive en Windows
+
+Se reforzó el asistente de Skydive en Windows con mejor aislamiento de procesos, liberación de recursos y reintentos de lectura.
+
+#### Actualización de licencia
+
+Se actualizó la licencia a `MIT + NO CLAUDE License (MITNC-1.0)` manteniendo los avisos MIT previos en `THIRD_PARTY_NOTICES.md`.
+
+<a id="v360-fr"></a>
+
+### Français
+
+#### Isolation de proxy par compte
+
+Ajout d’une section pliable **Isolation de proxy par compte** dans **Paramètres → Codex → Démarrer** permettant d’assigner des proxys HTTP/HTTPS principal et de secours par compte, en mode strict fail-closed avec pools de connexions isolés et mots de passe masqués.
+
+#### Correctifs de reprise de quota et mode PTC
+
+- La reprise automatique attend désormais aussi la réinitialisation hebdomadaire lorsqu’elle intervient sous 6 heures, avec affichage clair en heures (#304).
+- Correction de la délégation de sous-tâches Ultra en mode PTC (#302).
+
+#### Fiabilité Skydive Windows
+
+Renforcement de l’assistant Windows Skydive avec gestion robuste des processus et relecture stabilisée des reçus.
+
+#### Mise à jour de licence
+
+Passage à la licence `MIT + NO CLAUDE License (MITNC-1.0)` en conservant les contributions MIT antérieures dans `THIRD_PARTY_NOTICES.md`.
+
+<a id="v360-de"></a>
+
+### Deutsch
+
+#### Konten-Proxy-Isolierung
+
+Im Bereich **Einstellungen → Codex → Start** lässt sich nun pro Konto sowie als Plugin-Standard ein HTTP/HTTPS-Haupt- und Backup-Proxy konfigurieren – strikt fail-closed, mit getrennten Verbindungspools je Konto und maskierten Zugangsdaten.
+
+#### Kontingent-Wiederholung und PTC-Korrektur
+
+- Die automatische Kontingent-Wiederholung wartet nun auch auf wöchentliche Resets innerhalb des 6-Stunden-Limits, inklusive stundenbasierter Countdown-Anzeige (#304).
+- Behebung der Ultra-Unteraufgaben-Delegierung im PTC-Modus (#302).
+
+#### Windows-Skydive-Härtung
+
+Stabilere Prozess- und Handle-Verwaltung sowie Text-Wiederholungslogik im Windows-Skydive-Helfer.
+
+#### Lizenzaktualisierung
+
+Umstellung auf `MIT + NO CLAUDE License (MITNC-1.0)` unter Beibehaltung früherer MIT-Hinweise in `THIRD_PARTY_NOTICES.md`.
+
+<a id="v360-ru"></a>
+
+### Русский
+
+#### Изоляция прокси по аккаунтам
+
+В разделе **Настройки → Codex → Старт** добавлена сворачиваемая настройка HTTP/HTTPS-прокси (основной и резервный) для каждого аккаунта и по умолчанию со строгим режимом fail-closed, раздельными пулами соединений и маскированием паролей.
+
+#### Автоповтор квоты и исправление PTC
+
+- Автоповтор после сброса квоты теперь ожидает и скорый сброс недельного окна в пределах 6-часового лимита (#304).
+- Исправлено делегирование подзадач Ultra в режиме PTC (#302).
+
+#### Улучшения Windows Skydive
+
+Повышена надёжность помощника Windows Skydive при перечислении процессов, освобождении дескрипторов и чтении ответа.
+
+#### Обновление лицензии
+
+Лицензия обновлена на `MIT + NO CLAUDE License (MITNC-1.0)` с сохранением прежних MIT-уведомлений в `THIRD_PARTY_NOTICES.md`.
+
+<a id="v360-pt"></a>
+
+### Português
+
+#### Isolamento de proxy por conta
+
+Adicionada uma seção recolhível em **Configurações → Codex → Início** para definir proxies HTTP/HTTPS principal e reserva por conta e padrão, com isolamento fail-closed, pools separados por conta e senhas mascaradas.
+
+#### Correções de cota e modo PTC
+
+- A repetição automática de cota agora aguarda também reinícios semanais dentro do limite de 6 horas, com contagem formatada em horas (#304).
+- Corrigida a delegação de subtarefas Ultra no modo PTC (#302).
+
+#### Robustez do Skydive no Windows
+
+Aprimorada a estabilidade do auxiliar Skydive no Windows com melhor isolamento de processos e novas tentativas de leitura.
+
+#### Atualização de licença
+
+Adotada a licença `MIT + NO CLAUDE License (MITNC-1.0)` mantendo os avisos MIT anteriores em `THIRD_PARTY_NOTICES.md`.
+
+## [v3.5.1](https://github.com/WSL043/dsh-codex-subscription/releases/tag/v3.5.1)
+
+[Compare with v3.5.0](https://github.com/WSL043/dsh-codex-subscription/compare/v3.5.0...v3.5.1) · [Earlier releases](https://github.com/WSL043/dsh-codex-subscription/releases)
+
+<a id="v351-zh"></a>
+
+### 中文
+
+#### 输入框与会话活动
+
+输入框菜单不再重复显示速度和回答详略。空闲且没有活动记录时，任务按钮会自动隐藏。
+
+#### 模型筛选
+
+在「模型」中按名称或 ID 搜索，按图片、音频或隐藏状态筛选。清除筛选不改变模型可见性，「全部显示」会恢复所有模型。
+
+#### Windows Skydive 本地检查
+
+Windows 用户可从开始菜单打开 Skydive，保留一个空输入框，在「联网与工具」点「本地检查」。检查不派发任务，不消耗额度。
+
+#### 任务授权与额度
+
+默认仅允许检查状态。执行任务前选择「任务与文字回执」，在 DSH 中明确要求使用 Skydive，单次批准后 12 秒内切回。任务可操作整个桌面并消耗 ChatGPT 额度，点 Stop 可中止。
+
+<a id="v351-en"></a>
+
+### English
+
+#### Composer and session activity
+
+The composer menu no longer repeats speed and verbosity. The activity button stays hidden in idle sessions with no activity to show.
+
+#### Model filters
+
+Search models by name or ID and filter by image support, audio support or hidden status. Clear filters preserves visibility preferences. Show all restores every model.
+
+#### Windows Skydive readiness
+
+On Windows, open Skydive from Start with one empty input box. Choose Check locally under Web & tools to check readiness without sending a task or using quota.
+
+#### Task approval and quota
+
+Status checks are the default. To run a task, choose Tasks and text, explicitly ask DSH to use Skydive, approve once and switch back within 12 seconds. Tasks can control the whole desktop and use ChatGPT quota. Choose Stop to interrupt.
+
+<a id="v351-ja"></a>
+
+### 日本語
+
+#### 入力欄と会話のアクティビティ
+
+入力欄のメニューで速度と回答の詳しさが重複する問題を修正しました。実行中のタスクも履歴もない場合は、アクティビティボタンを表示しません。
+
+#### モデルの絞り込み
+
+モデル名や ID で検索し、画像、音声、非表示で絞り込めます。絞り込みを解除しても表示設定は変わりません。「すべて表示」で全モデルを戻せます。
+
+#### Windows Skydive のローカル確認
+
+Windows のスタートから Skydive を開き、空の入力欄を 1 つだけ残します。「Web とツール」の「ローカルで確認」ではタスクを送信せず、利用枠を消費しません。
+
+#### タスクの承認と利用枠
+
+初期設定は状態確認のみです。「タスクとテキスト」を選び、DSH で Skydive の使用を明示して、1 回限りの承認後 12 秒以内に Skydive に戻ります。タスクはデスクトップ全体を操作でき、ChatGPT の利用枠を消費します。Stop で中止できます。
+
+<a id="v351-es"></a>
+
+### Español
+
+#### Menú y actividad de la sesión
+
+El menú ya no repite la velocidad ni el nivel de detalle. El botón de actividad se oculta cuando no hay tareas ni historial.
+
+#### Filtros de modelos
+
+Busca modelos por nombre o ID y filtra por imagen, audio o modelos ocultos. Quitar filtros conserva las preferencias. Mostrar todos vuelve a mostrar todos los modelos.
+
+#### Comprobación local de Skydive en Windows
+
+En Windows, abre Skydive desde Inicio con un solo campo vacío. En las herramientas web, usa Comprobar localmente para verificar el estado sin enviar tareas ni consumir cuota.
+
+#### Autorización y cuota
+
+Al principio solo se permite consultar el estado. Elige Tareas y texto, pide a DSH que use Skydive, autoriza una vez y vuelve en 12 segundos. La tarea puede controlar todo el escritorio y consume cuota de ChatGPT. Pulsa Stop para detenerla.
+
+<a id="v351-fr"></a>
+
+### Français
+
+#### Menu et activité de la session
+
+Le menu ne répète plus la vitesse et le niveau de détail. Le bouton d’activité disparaît en l’absence de tâche et d’historique.
+
+#### Filtres des modèles
+
+Recherchez les modèles par nom ou ID et filtrez par image, audio ou modèles masqués. Effacer les filtres conserve vos choix. Tout afficher rétablit tous les modèles.
+
+#### Vérification locale de Skydive sous Windows
+
+Sous Windows, ouvrez Skydive depuis le menu Démarrer avec un seul champ vide. Dans les outils web, choisissez Vérifier en local pour contrôler l’état sans envoyer de tâche ni consommer de quota.
+
+#### Autorisation et quota
+
+Par défaut, seul le contrôle de l’état est permis. Choisissez Tâches et texte, demandez à DSH d’utiliser Skydive, autorisez une fois et revenez sous 12 secondes. La tâche peut contrôler tout le bureau et utilise le quota ChatGPT. Cliquez sur Stop pour l’interrompre.
+
+<a id="v351-de"></a>
+
+### Deutsch
+
+#### Eingabefeld und Sitzungsaktivität
+
+Das Menü zeigt Geschwindigkeit und Antwortlänge nur einmal an. Ohne laufende Aufgabe und Verlauf bleibt die Aktivitätsschaltfläche ausgeblendet.
+
+#### Modellfilter
+
+Modelle nach Name oder ID suchen und nach Bild, Audio oder ausgeblendeten Modellen filtern. Filter löschen behält die Sichtbarkeit bei. Alle anzeigen blendet sämtliche Modelle ein.
+
+#### Lokale Prüfung von Skydive unter Windows
+
+Unter Windows Skydive über das Startmenü mit einem leeren Eingabefeld öffnen. Bei den Webtools lässt sich der Status mit „Lokal prüfen“ ohne Auftrag und Kontingentverbrauch prüfen.
+
+#### Freigaben und Kontingent
+
+Standardmäßig ist nur die Statusprüfung erlaubt. „Aufgaben und Text“ wählen, DSH ausdrücklich um Skydive bitten, einmal erlauben und innerhalb von 12 Sekunden zurückwechseln. Aufgaben können den gesamten Desktop steuern und verbrauchen ChatGPT-Kontingent. Mit Stop abbrechen.
+
+<a id="v351-ru"></a>
+
+### Русский
+
+#### Меню и активность сеанса
+
+Скорость и подробность ответа больше не дублируются в меню. Если нет текущих задач и истории, кнопка активности скрыта.
+
+#### Фильтры моделей
+
+Ищите модели по имени или ID и фильтруйте по поддержке изображений, звука или видимости. Сброс фильтров сохраняет настройки видимости. «Показать все» возвращает все модели.
+
+#### Локальная проверка Skydive в Windows
+
+В Windows откройте Skydive через меню «Пуск» и оставьте одно пустое поле ввода. В разделе веб-инструментов нажмите «Проверить локально». Проверка не отправляет задачу и не расходует квоту.
+
+#### Подтверждение и квота
+
+По умолчанию доступна только проверка состояния. Выберите «Задачи и текст», попросите DSH использовать Skydive, разрешите один раз и вернитесь в течение 12 секунд. Задача может управлять всем рабочим столом и расходует квоту ChatGPT. Для остановки нажмите Stop.
+
+<a id="v351-pt"></a>
+
+### Português
+
+#### Menu e atividade da sessão
+
+O menu deixou de repetir a velocidade e o nível de detalhe. O botão de atividade fica oculto quando não há tarefas nem histórico.
+
+#### Filtros de modelos
+
+Busque modelos por nome ou ID e filtre por imagem, áudio ou modelos ocultos. Limpar filtros preserva as preferências. Mostrar todos restaura a visibilidade de todos os modelos.
+
+#### Verificação local do Skydive no Windows
+
+No Windows, abra o Skydive pelo menu Iniciar e deixe um único campo vazio. Nas ferramentas da web, use Verificar localmente para conferir o estado sem enviar tarefas nem consumir cota.
+
+#### Autorização e cota
+
+Por padrão, só é possível consultar o estado. Selecione Tarefas e texto, peça ao DSH que use o Skydive, autorize uma vez e volte em até 12 segundos. A tarefa pode controlar toda a área de trabalho e consome cota do ChatGPT. Use Stop para interromper.
 
 ## [v3.5.0](https://github.com/WSL043/dsh-codex-subscription/releases/tag/v3.5.0)
 

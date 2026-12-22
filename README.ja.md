@@ -13,7 +13,7 @@ ChatGPT Plus / Pro でサインインすると、DSH 内で GPT-6 などの Code
 [![CI](https://github.com/WSL043/dsh-codex-subscription/actions/workflows/ci.yml/badge.svg)](https://github.com/WSL043/dsh-codex-subscription/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/dsh-codex-subscription?logo=npm&label=npm)](https://www.npmjs.com/package/dsh-codex-subscription)
 [![total npm downloads](https://img.shields.io/npm/dt/dsh-codex-subscription?logo=npm&label=total%20downloads)](https://www.npmjs.com/package/dsh-codex-subscription)
-[![MIT](https://img.shields.io/badge/license-MIT-111111.svg)](LICENSE)
+[![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-111111.svg)](LICENSE)
 [![Star](https://img.shields.io/github/stars/WSL043/dsh-codex-subscription?style=flat&logo=github&label=Star)](https://github.com/WSL043/dsh-codex-subscription/stargazers)
 
 [主な機能](#highlights) · [インストール](#install) · [画像とスケッチ](#images-and-sketching) · [スマートフォンからのリモート操作](#phone-remote-control-beta) · [全機能](#all-features) · [ユーザーガイド（英語）](docs/GUIDE.en.md) · [トラブルシューティング](#troubleshooting) · [Agent](#agent-reference)
@@ -25,13 +25,14 @@ ChatGPT Plus / Pro でサインインすると、DSH 内で GPT-6 などの Code
 > [!NOTE]
 > **メンテナンス頻度について**：作者の普段使いが他モデルへ移行し GPT / Codex の利用頻度が下がっているため、今後の更新・新機能追加の頻度を下げます（重要な互換性対応や不具合修正は必要に応じて継続します）。PR は歓迎します。
 
-## 主な変更点 · v3.5.0
+## 主な変更点 · v3.6.1
 
-- モデルごとに推論レベルの既定値と入力欄に表示する候補を別々に設定できます。メニューを開いたまま複数選択し、Esc で閉じます。会話で手動選択した値が優先されます。
-- 入力欄横のパネルで接続、利用枠の回復待ち、サブタスク、クラウド圧縮を確認できます。画像ビューアーのその他メニューから参照画像を並べ替え、スケッチでは Shift で複数選択して整列したり履歴から再開したりできます。
-- Windows 版 Skydive は初期状態で無効です。まず状態を確認してください。タスク送信とウィンドウ撮影には明示的な許可が必要です。実行するとデスクトップ全体を操作でき、ChatGPT の利用枠を消費します。
+- v3.6.0 で期限切れ・期限間近の OAuth トークンがある状態で起動するとアカウントキューがデッドロックし DSH の起動を妨げる問題を修正しました（#306）。
+- 「画像ビューア」有効時に画像を添付すると入力欄の文字・カーソルが縦方向に切り抜かれる問題を修正し（#307）、アップロード失敗時の再試行クリックも保護しました。
+- モデル通信・利用枠・サブタスク・Remote Control のアカウント別プロキシ分離を強化し、破損したプロキシ設定を厳格 Fail-Closed としました。
+- 受け入れスクリプトに期限切れトークン起動検証（#306）と実 Chrome レイアウト検証（#307）を恒久追加しました。
 
-[変更履歴](CHANGELOG.md#v350-ja) · [GitHub Release](https://github.com/WSL043/dsh-codex-subscription/releases/tag/v3.5.0)
+[変更履歴](CHANGELOG.md#v361-ja) · [GitHub Release](https://github.com/WSL043/dsh-codex-subscription/releases/tag/v3.6.1)
 
 <a id="highlights"></a>
 
@@ -76,7 +77,7 @@ CLI と Web の Node.js 要件は [DSH の公式手順](https://github.com/deeps
 2. バージョンを含めた以下のパッケージ名を、**パッケージ名またはアドレス**欄に貼り付けます。
 
    ```text
-   dsh-codex-subscription@3.5.0
+   dsh-codex-subscription@3.6.1
    ```
 
 3. **インストール**をクリックし、完了するまで待ちます。ページの指示に従ってください。再起動を求められた場合は、その前に作業内容を保存してください。
@@ -93,7 +94,7 @@ CLI と Web の Node.js 要件は [DSH の公式手順](https://github.com/deeps
 <summary>ターミナルからインストール（dsh コマンドがすでにある場合）</summary>
 
 ```sh
-dsh plugin --profile web add dsh-codex-subscription@3.5.0
+dsh plugin --profile web add dsh-codex-subscription@3.6.1
 ```
 
 再起動の指示に従い、その後 **設定 → Codex** でサインインしてください。プラグインページとターミナルのどちらからインストールしても、DSH のインストール管理機能が使用されます。
@@ -106,7 +107,7 @@ dsh plugin --profile web add dsh-codex-subscription@3.5.0
 Web でサインインし、Codex モデルを選択した後、Headless プロファイルにも同じプラグインをインストールします。
 
 ```sh
-dsh plugin --profile headless add dsh-codex-subscription@3.5.0
+dsh plugin --profile headless add dsh-codex-subscription@3.6.1
 dsh --profile headless "Reply with only the word: ok"
 ```
 
@@ -353,7 +354,7 @@ DSH の **プラグイン** ページでこのプラグインを見つけ、更�
 <summary>ターミナルコマンド</summary>
 
 ```sh
-dsh plugin --profile web update dsh-codex-subscription@3.5.0
+dsh plugin --profile web update dsh-codex-subscription@3.6.1
 ```
 
 アンインストールする場合にのみ実行してください：
@@ -371,7 +372,7 @@ dsh plugin --profile web remove dsh-codex-subscription
 <details>
 <summary>プラグイン一覧にある公式 Codex バンドル（dsh-hooks-codex）とはどのような関係ですか？</summary>
 
-両者に関係はなく、併用できます。公式の Codex／Claude Code バンドルを使うと、DSH で Codex または Claude Code 形式のフック設定（ツール呼び出しの前後に実行されるスクリプト）を実行できます。このプラグインは ChatGPT サブスクリプションでサインインし、Codex モデル、利用枠、検索、画像、スマートフォンからのリモート操作を提供します。
+両者に関係はなく、併用できます。公式の Codex などのフックバンドルを使うと、DSH で対応形式のフック設定（ツール呼び出しの前後に実行されるスクリプト）を実行できます。このプラグインは ChatGPT サブスクリプションでサインインし、Codex モデル、利用枠、検索、画像、スマートフォンからのリモート操作を提供します。
 
 </details>
 
@@ -410,7 +411,7 @@ DSH で **プラグイン → プラグインを追加** を選択し、パッ�
 
 ## プロジェクトとサポート
 
-- **ChatGPT／Codex サブスクリプションのみ**を対象に、利用枠と予測、画像とスケッチ、サブタスク、診断情報を深く掘り下げています。Claude や Grok など、その他のサブスクリプションは対象外です。
+- **ChatGPT／Codex サブスクリプションのみ**を対象に、利用枠と予測、画像とスケッチ、サブタスク、診断情報を深く掘り下げています。他社サービスのサブスクリプションは対象外です。
 - **明示的に失敗させます**：リクエストが別の有料経路に黙ってフォールバックすることはありません。また、アカウントから返されない利用枠期間を捏造することもありません。
 - **公式 DSH リリースに追従します**：latest や next などの公式 DSH チャネルで、各リリースについてインストール、起動、削除、再インストールまで一連の動作を確認しています。検証済みバージョンは[互換性に関する注記](docs/DEVELOPMENT.md#compatibility)に記録されています。
 - モデル、利用枠、機能は、アカウントから実際に返される内容によって異なります。ChatGPT のバックエンドと DSH はそれぞれ独立して変更される場合があります。
@@ -432,6 +433,6 @@ DSH で **プラグイン → プラグインを追加** を選択し、パッ�
   </picture>
 </a>
 
-[中文](README.md) · [English](README.en.md) · **日本語** · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Русский](README.ru.md) · [Português](README.pt.md) · [MIT](LICENSE)
+[中文](README.md) · [English](README.en.md) · **日本語** · [Español](README.es.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Русский](README.ru.md) · [Português](README.pt.md) · [MITNC-1.0](LICENSE)
 
 [![powered by dsh](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)

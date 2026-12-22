@@ -60,7 +60,7 @@ Choose **Restore DSH default** in the menu to clear the saved selection in this 
 
 Automatic account switching is **off by default**. With multiple ChatGPT accounts saved, you can inspect remaining quota across saved accounts in parallel on the Start tab without switching the active account, and enable **Switch accounts on failure** to recover after quota exhaustion or repeated capacity errors. It changes the active account for future requests in all conversations while ongoing requests can finish. Each step has at most three recovery retries, including at most one retry on the same account; exhausted recovery ends with the original error.
 
-The quota card displays backend-reported short and weekly windows (including ChatPass weekly windows), separate quota buckets (such as Spark), extra Credits (with expiry notices), monthly spending caps denominated in Credits or USD, and device or subscription restriction diagnostics. When a monthly spending cap (`spend_control`) is reached, short-window reset waiting is skipped rather than parking indefinitely.
+The quota card displays backend-reported short and weekly windows (including ChatPass weekly windows), separate quota buckets (such as Spark), extra Credits (with expiry notices), monthly spending caps denominated in Credits or USD, and device or subscription restriction diagnostics. When **Retry after quota reset** is enabled, turns wait automatically whenever every exhausted window (including an imminent weekly window) resets within the six-hour wait cap; when a monthly spending cap (`spend_control`) is reached or any exhausted window resets beyond the cap, reset waiting is skipped rather than parking indefinitely.
 
 | What you see in **Settings → Codex → Start** | What to do |
 | --- | --- |
@@ -68,6 +68,14 @@ The quota card displays backend-reported short and weekly windows (including Cha
 | **Sign-in expired** | Use **Sign in again** on that saved account. |
 | **Could not verify sign-in** or quota could not be updated | The check did not finish successfully. Try **Refresh** under **Subscription quota** after checking your connection. |
 | A quota percentage with an earlier fetch time | The value is from the last successful read. Refresh before relying on it, especially after the reset time. |
+
+#### Account proxy isolation
+
+Expand **Account proxy isolation** at the bottom of the Account card under **Settings → Codex → Start** to assign standard `http://` or `https://` upstream proxies for the plugin default route and each saved ChatGPT account (with a primary proxy and an optional backup proxy per account):
+
+- **Strict fail-closed isolation**: Any account with a bound proxy routes its model requests, OAuth token refreshes, concurrent background quota reads, connectors, voice, remote control, and native Codex subtasks exclusively through its own proxy candidates. Failover to the backup proxy happens only on transport/CONNECT errors (never on OpenAI HTTP 4xx/5xx responses), and traffic never silently falls back to the host IP, OS proxy, environment proxy, or another account's proxy.
+- **Per-account connection pool isolation**: Model SSE/HTTP2 proxy pools are keyed per account so distinct accounts never share a TCP/TLS/HTTP2 socket even when pointing to the same upstream proxy URL. Saving, clearing, or switching accounts drains active pools cleanly.
+- **Profile-scoped & credential-masked**: Settings are stored per DSH profile in `state/codex-subscription/account-proxies.json` (`0600`). Embedded proxy passwords are masked across RPC, UI, and logs, account proxy bindings are removed automatically when an account is removed, and clearing all fields restores the default environment/OS proxy behavior.
 
 <a id="composer-quota"></a>
 
@@ -138,11 +146,15 @@ Check the actual result: OCR can be wrong and a screenshot may show another wind
 2. Choose text tasks or window capture only when needed. Review each request. Within 12 seconds of approval, bring the empty Skydive input to the foreground. Capture requires a single matching window. This limits the screenshot area only. The task can operate the entire desktop and consume the desktop ChatGPT account’s quota.
 3. Text replies depend on Windows accessibility information. When delivery is unclear, check Skydive before retrying. If cancellation is unconfirmed, stop the task manually on the desktop. Turning off the switch resets access to status-only for the next use.
 
-### Working with v3.5.0
+### Working with v3.5.1
 
+- The composer menu no longer repeats speed and verbosity. The activity button stays hidden in idle sessions with no activity to show.
+- Search models by name or ID and filter by image support, audio support or hidden status. Clear filters preserves visibility preferences. Show all restores every model.
+- On Windows, open Skydive from Start with one empty input box. Choose Check locally under Web & tools to check readiness without sending a task or using quota.
+- Status checks are the default. To run a task, choose Tasks and text, explicitly ask DSH to use Skydive, approve once and switch back within 12 seconds. Tasks can control the whole desktop and use ChatGPT quota. Choose Stop to interrupt.
 - Under **Models**, set a default reasoning level separately from the choices visible in the composer. Open the activity panel for subtask status, quota waits and interruptions. If output already arrived, check completed actions before retrying.
 - In the image viewer, open **More** and choose the reference order. The base stays first. Drag the other images or use the arrow buttons. Add the batch to the composer and review the instructions before sending. Resolve existing attachments or mentions first.
-- [All changes and fixes](../CHANGELOG.md#v350-en)
+- [All changes and fixes](../CHANGELOG.md#v351-en)
 
 ### Usage overview
 

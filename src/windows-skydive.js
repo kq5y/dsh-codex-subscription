@@ -15,7 +15,8 @@ const execute = promisify(execFile)
 export async function withWindowsHelper(work) {
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'dsh-skydive-')))
   try {
-    const framework = join(process.env.SystemRoot, 'Microsoft.NET', process.arch === 'ia32' ? 'Framework' : 'Framework64', 'v4.0.30319')
+    const systemRoot = process.env.SystemRoot || process.env.WINDIR || 'C:\\Windows'
+    const framework = join(systemRoot, 'Microsoft.NET', process.arch === 'ia32' ? 'Framework' : 'Framework64', 'v4.0.30319')
     const binary = join(dir, 'bridge.exe')
     const references = ['UIAutomationClient', 'UIAutomationTypes', 'WindowsBase'].map(name => '/r:' + join(framework, 'WPF', name + '.dll'))
     await execute(join(framework,'csc.exe'), ['/nologo', '/codepage:65001', '/r:System.Web.Extensions.dll',
@@ -59,6 +60,22 @@ export function runWindowsHelper(binary, args, task, signal) {
     else if (task) child.stdin.write(task + '\n')
     else child.stdin.end()
   })
+}
+
+// The settings page can only ask for readiness. Never wait for focus, activate
+// a window, return window contents or forward RPC arguments to the helper.
+export function createSkydiveProbe(settings, cli = createWindowsSkydive()) {
+  let checking = false
+  return async signal => {
+    if (checking || settings.get().skydive !== 'on') return 'unknown'
+    checking = true
+    try {
+      const result = await cli.status(signal)
+      if (settings.get().skydive !== 'on') return 'unknown'
+      return ['not_running','multiple_instances','working','ready','composer_unavailable','focus_required'].includes(result?.reason)
+        ? result.reason : 'unknown'
+    } finally { checking = false }
+  }
 }
 
 export function createWindowsSkydive({ helper = withWindowsHelper, run = runWindowsHelper } = {}) {
